@@ -678,13 +678,26 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         cid = carteiras_leitura()
         resumo = montar_resumo(cid)
         resumo["evolucao_aportes"] = portfolio.aportes_por_mes(listar_aportes(cid))
-        prov = portfolio.resumo_proventos(listar_proventos(cid), resumo, hoje())
+        todos_prov = listar_proventos(cid)
+        prov = portfolio.resumo_proventos(todos_prov, resumo, hoje())
         por_ativo = {p["ticker"]: p for p in prov["por_ativo"]}
+        mes, hoje_ = hoje()[:7], hoje()
+        historico = {}
+        for p in todos_prov:  # já em ordem do pagamento mais recente
+            historico.setdefault(p["ticker"], []).append(p)
         for l in resumo["ativos"]:
             p = por_ativo.get(l["ticker"], {})
             l["proventos_total"] = p.get("total", 0.0)
             l["proventos_12m"] = p.get("ult_12m", 0.0)
             l["yoc_pct"] = p.get("yoc_pct")
+            do_ativo = historico.get(l["ticker"], [])
+            no_mes = [x for x in do_ativo if x["data_pagamento"][:7] == mes]
+            l["proventos_mes"] = sum(x["valor_total"] for x in no_mes)
+            l["proventos_mes_a_receber"] = sum(x["valor_total"] for x in no_mes if x["data_pagamento"] > hoje_)
+            l["ultimos_proventos"] = [{"data": x["data_pagamento"], "tipo": portfolio.TIPOS_PROVENTO.get(x["tipo"], x["tipo"]),
+                                       "valor": x["valor_total"], "quantidade": x.get("quantidade"),
+                                       "unitario": x.get("valor_unitario"), "futuro": x["data_pagamento"] > hoje_}
+                                      for x in do_ativo[:6]]
         resumo["proventos"] = {k: prov[k] for k in ("total", "ult_12m", "media_mensal_12m", "yoc_pct", "dy_pct")}
         resumo.update(portfolio.visao_por_categoria(resumo["ativos"]))
         tickers_mercado = [l["ticker"] for l in resumo["ativos"] if l.get("fonte_preco") not in (None, "manual", "curva", "tesouro")]

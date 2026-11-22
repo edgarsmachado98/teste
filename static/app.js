@@ -722,6 +722,66 @@ function linhaInstituicoes(a, partes) {
   return `<span class="instituicoes">${itens.join("")}</span>`;
 }
 
+// ---- Detalhes do ativo (toque na linha): posição e rendimentos, pensado para o celular ----
+function abrirAtivo(ticker) {
+  const c = carteiraResumo;
+  const a = c?.ativos.find(x => x.ticker === ticker);
+  if (!a) return;
+  const cat = c.categorias.flatMap(k => k.ativos).find(x => x.ticker === ticker) || {};
+  const qtd = v => v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 8 });
+  const dado = (rot, val, extra = "") => `<div class="fa-dado"><span>${rot}</span><strong>${val}</strong>${extra ? `<small>${extra}</small>` : ""}</div>`;
+  const nomeMes = new Date(hojeISO() + "T12:00").toLocaleDateString("pt-BR", { month: "long" });
+  const ultimos = a.ultimos_proventos || [];
+  const partes = c.instituicoes?.[ticker];
+  $("#dlg-ativo-corpo").innerHTML = `
+    <header class="fa-cab">
+      <span class="bolinha" style="background:${corClasse(a.classe)}"></span>
+      <div><h3 id="dlg-ativo-titulo">${esc(ticker)}</h3><small>${esc(a.nome || cat.rotulo_classe || "")}${a.nome && cat.rotulo_classe ? ` · ${esc(cat.rotulo_classe)}` : ""}</small></div>
+      <button type="button" class="fa-fechar" data-fechar-ativo aria-label="Fechar">×</button>
+    </header>
+    <div class="fa-topo">
+      <div><span>Valor hoje</span><strong>${brl.format(a.valor)}</strong></div>
+      <div class="${classeSinal(a.lucro)}"><span>Resultado</span><strong>${brlSinal(a.lucro) || brl.format(0)}</strong><small>${pctSinal(a.lucro_pct)}</small></div>
+    </div>
+    <h4>Posição</h4>
+    <div class="fa-grade">
+      ${dado("Quantidade", qtd(a.quantidade), Math.abs(a.quantidade - 1) < 1e-9 ? "saldo único" : "")}
+      ${dado("Preço médio", brl.format(a.preco_medio))}
+      ${dado("Cotação", a.preco_atual == null ? "—" : brl.format(a.preco_atual), a.variacao_pct == null ? "" : `<span class="${classeSinal(a.variacao_pct)}">${pctSinal(a.variacao_pct)} hoje</span>`)}
+      ${dado("Investido", brl.format(a.custo))}
+      ${dado("% da carteira", pct(cat.peso_pct ?? a.peso_pct))}
+      ${dado("Rentabilidade", `<span class="${classeSinal(cat.rentabilidade_valor)}">${pctSinal(cat.rentabilidade_pct)}</span>`, "com proventos")}
+    </div>
+    ${partes?.length ? `<div class="fa-inst">${linhaInstituicoes(a, partes)}</div>` : ""}
+    <h4>Rendimentos</h4>
+    <div class="fa-grade fa-rend">
+      ${dado(`Em ${nomeMes}`, `<span class="${a.proventos_mes ? "pos" : ""}">${brl.format(a.proventos_mes || 0)}</span>`, a.proventos_mes_a_receber ? `${brl.format(a.proventos_mes_a_receber)} a receber` : "")}
+      ${dado("Últimos 12 meses", brl.format(a.proventos_12m || 0), a.yoc_pct == null ? "" : `yield on cost ${pct(a.yoc_pct)}`)}
+      ${dado("Total recebido", brl.format(a.proventos_total || 0))}
+    </div>
+    ${ultimos.length ? `<ul class="fa-lista">${ultimos.map(p => `<li class="${p.futuro ? "futuro" : ""}">
+        <div><strong>${esc(p.tipo)}</strong><small>${fmtData(p.data)}${p.futuro ? " · a receber" : ""}${p.quantidade && p.unitario ? ` · ${qtd(p.quantidade)} × ${brl.format(p.unitario)}` : ""}</small></div>
+        <span class="pos">${brl.format(p.valor)}</span></li>`).join("")}</ul>`
+      : `<p class="fa-vazio">Nenhum provento registrado para este ativo.</p>`}`;
+  const d = $("#dlg-ativo");
+  d.showModal();
+  d.scrollTop = 0;
+}
+
+function hojeISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+$("#dlg-ativo").addEventListener("click", ev => {
+  // fecha no X ou tocando fora do painel
+  if (ev.target.closest("[data-fechar-ativo]") || ev.target === ev.currentTarget) ev.currentTarget.close();
+});
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-ver-ativo]");
+  if (b) { ev.stopPropagation(); abrirAtivo(b.dataset.verAtivo); }
+});
+
 function renderCategorias() {
   const c = carteiraResumo, t = $("#tabela-categorias");
   if (!c.categorias.length) {
@@ -735,8 +795,8 @@ function renderCategorias() {
       <td><div class="nome-categoria">${CHEVRON}<span class="bolinha" style="background:${corClasse(cat.classe)}"></span>${esc(cat.rotulo)}
         <span class="qtd-ativos">${cat.quantidade_ativos} ${cat.quantidade_ativos === 1 ? "ativo" : "ativos"}</span></div></td>
       ${celulasMetricas(cat)}</tr>`;
-    if (aberta) html += cat.ativos.map(a => `<tr class="linha-ativo">
-      <td><strong>${esc(a.ticker)}</strong><small>${num.format(a.quantidade)} × ${a.preco_atual == null ? "—" : brl.format(a.preco_atual)} · PM ${brl.format(a.preco_medio)}</small>${linhaInstituicoes(a, c.instituicoes?.[a.ticker])}</td>
+    if (aberta) html += cat.ativos.map(a => `<tr class="linha-ativo clicavel" data-ver-ativo="${esc(a.ticker)}">
+      <td><button type="button" class="ver-ativo" data-ver-ativo="${esc(a.ticker)}" aria-label="Detalhes de ${esc(a.ticker)}"><strong>${esc(a.ticker)}</strong><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><small>${num.format(a.quantidade)} × ${a.preco_atual == null ? "—" : brl.format(a.preco_atual)} · PM ${brl.format(a.preco_medio)}</small>${linhaInstituicoes(a, c.instituicoes?.[a.ticker])}</td>
       ${celulasMetricas(a)}</tr>`).join("");
   }
   html += `<tr class="linha-total"><td>Total da carteira</td>${celulasMetricas(c.total_categorias)}</tr>`;

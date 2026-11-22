@@ -700,6 +700,10 @@
   </div>
 </div>
 <div id="toast"></div>
+<dialog id="dlg-ativo" class="folha-ativo" aria-labelledby="dlg-ativo-titulo">
+  <div class="fa-alca" aria-hidden="true"></div>
+  <div id="dlg-ativo-corpo"></div>
+</dialog>
 <script>window.USUARIO = {{ usuario|tojson }}; window.CLASSES = {{ classes|tojson }}; window.TIPOS_PROVENTO = {{ tipos_provento|tojson }};</script>
 <script src="{{ url_for('static', filename='app.js', v=versao) }}"></script>
 {% if "planejamento" in modulos or "compras" in modulos %}<script src="{{ url_for('static', filename='leitor_qr.js', v=versao) }}"></script>{% endif %}
