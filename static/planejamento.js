@@ -10,6 +10,7 @@
   let mesPlan = hojeLocal().slice(0, 7);
   let categoriasPlan = [], formasPlan = {}, dadosLanc = null, tipoForm = "despesa", cartoesPlan = [], previaFatura = null;
   let membroRecemCadastrado = null;
+  let carteiraSincronizada = null, pessoaPedida = "";  // filtro de pessoa acompanha a carteira do menu
   let pessoasPlan = [];  // titulares possíveis (carteiras visíveis; "editar" = pode lançar para ela)
 
   const somarMes = (m, n) => {
@@ -329,11 +330,18 @@
     if ($("#painel-fatura").closest("#cartao-importar")) $("#plan-guardados").appendChild($("#painel-fatura"));
     try {
       await garantirCategorias();
-      const pessoa = $("#plan-pessoa").value;
+      let pessoa = $("#plan-pessoa").value;
+      // segue a carteira escolhida no menu: Eliandra → só os lançamentos dela; Família (todas) → todos
+      const sinc = String(carteiraAtual);
+      if (sinc !== carteiraSincronizada) {
+        carteiraSincronizada = sinc;
+        pessoa = carteiraAtual && carteiraAtual !== FAMILIA ? sinc : "";
+      }
+      pessoaPedida = pessoa;
       [dadosLanc] = await Promise.all([api(`/api/plan/lancamentos?mes=${mesPlan}${pessoa ? `&pessoa=${pessoa}` : ""}`), carregarCartoes()]);
     } catch (e) { return toast(e.message, true); }
     pessoasPlan = dadosLanc.pessoas || [];
-    const selP = $("#plan-pessoa"), atualP = selP.value;
+    const selP = $("#plan-pessoa"), atualP = pessoaPedida;
     selP.innerHTML = `<option value="">Toda a família</option>` + pessoasPlan.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join("");
     selP.value = pessoasPlan.some(p => String(p.id) === atualP) ? atualP : "";
     selP.classList.toggle("oculto", pessoasPlan.length < 2);
