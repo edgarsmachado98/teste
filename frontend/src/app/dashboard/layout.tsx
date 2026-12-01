@@ -41,16 +41,24 @@ export default function DashboardLayout({
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Carregando...</p>
+      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+        <div className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-brand-500 animate-bounce" style={{ animationDelay: '0ms' }} />
+          <span className="w-2.5 h-2.5 rounded-full bg-brand-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+          <span className="w-2.5 h-2.5 rounded-full bg-brand-300 animate-bounce" style={{ animationDelay: '300ms' }} />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-surface-50">
       {user && <Sidebar user={user} onLogout={handleLogout} />}
-      <main className="ml-64 p-6">{children}</main>
+      <main className="ml-72 min-h-screen">
+        <div className="max-w-7xl mx-auto px-8 py-6">
+          <div className="page-enter">{children}</div>
+        </div>
+      </main>
     </div>
   );
 }

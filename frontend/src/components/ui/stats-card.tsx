@@ -1,12 +1,14 @@
-import * as React from 'react';
+'use client';
+
 import { cn } from '@/lib/utils';
 import { TrendingUp, TrendingDown } from 'lucide-react';
 
 interface StatsCardProps {
   title: string;
   value: string | number;
-  subtitle?: string;
   icon?: React.ReactNode;
+  iconBg?: string;
+  iconColor?: string;
   trend?: { value: number; isPositive: boolean };
   className?: string;
 }
@@ -14,40 +16,59 @@ interface StatsCardProps {
 export function StatsCard({
   title,
   value,
-  subtitle,
   icon,
+  iconBg = 'bg-brand-50',
+  iconColor = 'text-brand-500',
   trend,
   className,
 }: StatsCardProps) {
   return (
     <div
-      className={cn('rounded-lg border bg-white p-6 shadow-sm', className)}
+      className={cn(
+        'rounded-2xl border border-surface-200 bg-white shadow-warm p-6 transition-all duration-200 hover:shadow-warm-md',
+        className,
+      )}
     >
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-gray-500">{title}</p>
-        {icon && <div className="text-gray-400">{icon}</div>}
-      </div>
-      <div className="mt-2 flex items-baseline gap-2">
-        <p className="text-2xl font-bold text-gray-900">{value}</p>
-        {trend && (
-          <span
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">
+            {title}
+          </p>
+          <div className="mt-3 flex items-baseline gap-3">
+            <p className="text-3xl font-bold text-gray-900 animate-count-up">
+              {value}
+            </p>
+            {trend && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-0.5 text-xs font-semibold rounded-full px-2 py-0.5',
+                  trend.isPositive
+                    ? 'bg-success-50 text-success-600'
+                    : 'bg-danger-50 text-danger-500',
+                )}
+              >
+                {trend.isPositive ? (
+                  <TrendingUp className="h-3 w-3" />
+                ) : (
+                  <TrendingDown className="h-3 w-3" />
+                )}
+                {trend.value}%
+              </span>
+            )}
+          </div>
+        </div>
+        {icon && (
+          <div
             className={cn(
-              'inline-flex items-center text-xs font-medium',
-              trend.isPositive ? 'text-green-600' : 'text-red-600',
+              'w-11 h-11 rounded-xl flex items-center justify-center shrink-0',
+              iconBg,
+              iconColor,
             )}
           >
-            {trend.isPositive ? (
-              <TrendingUp className="h-3 w-3 mr-0.5" />
-            ) : (
-              <TrendingDown className="h-3 w-3 mr-0.5" />
-            )}
-            {trend.value}%
-          </span>
+            {icon}
+          </div>
         )}
       </div>
-      {subtitle && (
-        <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
-      )}
     </div>
   );
 }

@@ -1,7 +1,141 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+@layer base {
+  * {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: rgba(232, 97, 60, 0.15);
+    color: #1F2937;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #D4C9AE;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #B8AD94;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition-all duration-200;
+  }
+  .btn-primary:hover {
+    @apply bg-brand-600 shadow-glow -translate-y-px;
+  }
+  .btn-primary:active {
+    @apply translate-y-0 shadow-none;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-surface-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-all duration-200;
+  }
+  .btn-secondary:hover {
+    @apply border-surface-400 bg-surface-50 -translate-y-px shadow-warm;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-gray-600 transition-all duration-200;
+  }
+  .btn-ghost:hover {
+    @apply bg-surface-100 text-gray-900;
+  }
+
+  .card {
+    @apply rounded-2xl border border-surface-200 bg-white shadow-warm transition-all duration-200;
+  }
+  .card:hover {
+    @apply shadow-warm-md;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-surface-300 bg-white px-4 py-2.5 text-sm text-gray-900 placeholder-gray-400 transition-all duration-200 outline-none;
+  }
+  .input-field:focus {
+    @apply border-brand-300 ring-4 ring-brand-50;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold;
+  }
+
+  .nav-item {
+    @apply flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200;
+  }
+
+  .stat-card {
+    @apply card p-6;
+  }
+
+  .table-row {
+    @apply border-b border-surface-100 transition-colors duration-150;
+  }
+  .table-row:hover {
+    @apply bg-surface-50;
+  }
+
+  .kanban-column {
+    @apply flex flex-col rounded-2xl bg-surface-50 p-3;
+  }
+
+  .kanban-card {
+    @apply card cursor-grab p-4 active:cursor-grabbing;
+  }
+  .kanban-card:hover {
+    @apply shadow-warm-lg -translate-y-0.5;
+  }
+
+  .avatar {
+    @apply inline-flex items-center justify-center rounded-full font-semibold;
+  }
+
+  .page-enter {
+    @apply animate-fade-in;
+  }
+
+  .stagger-1 { animation-delay: 0.05s; }
+  .stagger-2 { animation-delay: 0.1s; }
+  .stagger-3 { animation-delay: 0.15s; }
+  .stagger-4 { animation-delay: 0.2s; }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .gradient-sidebar {
+    background: linear-gradient(180deg, #1A1A2E 0%, #16213E 50%, #0F3460 100%);
+  }
+
+  .gradient-brand {
+    background: linear-gradient(135deg, #E8613C 0%, #CC4B28 100%);
+  }
+
+  .gradient-warm {
+    background: linear-gradient(135deg, #FDFBF7 0%, #F8F4EC 100%);
+  }
+
+  .pattern-dots {
+    background-image: radial-gradient(circle, #E5DCC6 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
 }
