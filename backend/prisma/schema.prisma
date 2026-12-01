@@ -1,0 +1,218 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// MULTI-TENANT: Organizacao (empresa cliente)
+// ==========================================
+
+enum Plan {
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  document  String?  // CNPJ
+  logo      String?
+  plan      Plan     @default(STARTER)
+  emailInbox String? // email para recebimento de CVs
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users          User[]
+  jobs           Job[]
+  candidates     Candidate[]
+  pipelineStages PipelineStage[]
+
+  @@map("organizations")
+}
+
+// ==========================================
+// USUARIOS DO SISTEMA
+// ==========================================
+
+enum UserRole {
+  ADMIN
+  RECRUITER
+  MANAGER
+  VIEWER
+}
+
+model User {
+  id             String       @id @default(uuid())
+  email          String
+  password       String
+  name           String
+  role           UserRole     @default(RECRUITER)
+  isActive       Boolean      @default(true)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  stageMovements StageHistory[] @relation("MovedBy")
+
+  @@unique([email, organizationId])
+  @@map("users")
+}
+
+// ==========================================
+// VAGAS
+// ==========================================
+
+enum ContractType {
+  CLT
+  PJ
+  TEMPORARY
+  INTERNSHIP
+  FREELANCER
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  PAUSED
+  CLOSED
+  CANCELLED
+}
+
+model Job {
+  id             String       @id @default(uuid())
+  title          String
+  description    String
+  requirements   String
+  responsibilities String?
+  location       String?
+  workMode       String?      // presencial, remoto, hibrido
+  salaryMin      Float?
+  salaryMax      Float?
+  contractType   ContractType @default(CLT)
+  department     String?
+  numberOfPositions Int       @default(1)
+  status         JobStatus    @default(DRAFT)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  closedAt       DateTime?
+
+  candidates     CandidateJob[]
+  pipelineStages PipelineStage[]
+
+  @@index([organizationId, status])
+  @@map("jobs")
+}
+
+// ==========================================
+// CANDIDATOS
+// ==========================================
+
+enum CandidateSource {
+  EMAIL
+  LINKEDIN
+  INFOJOBS
+  INDEED
+  WEBSITE
+  REFERRAL
+  MANUAL
+}
+
+model Candidate {
+  id             String          @id @default(uuid())
+  name           String
+  email          String
+  phone          String?
+  linkedinUrl    String?
+  city           String?
+  state          String?
+  resumeUrl      String?
+  resumeText     String?         // texto extraido do CV
+  skills         String[]
+  experienceYears Int?
+  education      Json?           // [{degree, institution, year}]
+  experience     Json?           // [{title, company, startDate, endDate}]
+  source         CandidateSource @default(MANUAL)
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  jobs CandidateJob[]
+
+  @@unique([email, organizationId])
+  @@index([organizationId])
+  @@map("candidates")
+}
+
+// ==========================================
+// RELACAO CANDIDATO <-> VAGA (Aplicacao)
+// ==========================================
+
+model CandidateJob {
+  id          String        @id @default(uuid())
+  candidateId String
+  candidate   Candidate     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId       String
+  job         Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  stageId     String
+  stage       PipelineStage @relation(fields: [stageId], references: [id])
+  rating      Int?          // 1-5
+  notes       String?
+  rejectionReason String?
+  appliedAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  history StageHistory[]
+
+  @@unique([candidateId, jobId])
+  @@index([jobId, stageId])
+  @@map("candidate_jobs")
+}
+
+// ==========================================
+// PIPELINE (Etapas do Processo Seletivo)
+// ==========================================
+
+model PipelineStage {
+  id             String        @id @default(uuid())
+  name           String
+  description    String?
+  order          Int
+  color          String        @default("#6B7280")
+  isDefault      Boolean       @default(false) // etapas padrao da org
+  jobId          String?       // null = template da organizacao
+  job            Job?          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  candidates CandidateJob[]
+  historyTo  StageHistory[] @relation("ToStage")
+
+  @@index([organizationId, jobId, order])
+  @@map("pipeline_stages")
+}
+
+model StageHistory {
+  id             String        @id @default(uuid())
+  candidateJobId String
+  candidateJob   CandidateJob  @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+  toStageId      String
+  toStage        PipelineStage @relation("ToStage", fields: [toStageId], references: [id])
+  movedById      String?
+  movedBy        User?         @relation("MovedBy", fields: [movedById], references: [id])
+  notes          String?
+  movedAt        DateTime      @default(now())
+
+  @@index([candidateJobId])
+  @@map("stage_history")
+}
