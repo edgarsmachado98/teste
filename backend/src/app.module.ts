@@ -7,6 +7,9 @@ import { UsersModule } from './users/users.module';
 import { JobsModule } from './jobs/jobs.module';
 import { CandidatesModule } from './candidates/candidates.module';
 import { PipelineModule } from './pipeline/pipeline.module';
+import { MailModule } from './mail/mail.module';
+import { EmailIntakeModule } from './email-intake/email-intake.module';
+import { PreRegistrationModule } from './pre-registration/pre-registration.module';
 
 @Module({
   imports: [
@@ -18,6 +21,9 @@ import { PipelineModule } from './pipeline/pipeline.module';
     JobsModule,
     CandidatesModule,
     PipelineModule,
+    MailModule,
+    EmailIntakeModule,
+    PreRegistrationModule,
   ],
 })
 export class AppModule {}

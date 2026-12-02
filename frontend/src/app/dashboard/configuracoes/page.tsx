@@ -12,6 +12,12 @@ import {
   Shield,
   Trash2,
   X,
+  Inbox,
+  RefreshCw,
+  CheckCircle,
+  Clock,
+  Send,
+  Eye,
 } from 'lucide-react';
 
 interface OrgData {
@@ -20,7 +26,22 @@ interface OrgData {
   slug: string;
   document: string | null;
   emailInbox: string | null;
+  imapHost: string | null;
+  imapPort: number | null;
+  imapUser: string | null;
+  imapPass: string | null;
   plan: string;
+}
+
+interface PreRegistration {
+  id: string;
+  token: string;
+  senderEmail: string;
+  senderName: string | null;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  candidate: { id: string; name: string; email: string } | null;
 }
 
 interface UserData {
@@ -34,13 +55,20 @@ interface UserData {
 export default function ConfiguracoesPage() {
   const [org, setOrg] = useState<OrgData | null>(null);
   const [users, setUsers] = useState<UserData[]>([]);
+  const [preRegs, setPreRegs] = useState<PreRegistration[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'empresa' | 'usuarios'>('empresa');
+  const [activeTab, setActiveTab] = useState<'empresa' | 'usuarios' | 'email'>('empresa');
   const [success, setSuccess] = useState('');
+  const [checkingInbox, setCheckingInbox] = useState(false);
+  const [inboxResult, setInboxResult] = useState('');
 
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
+  const [imapHost, setImapHost] = useState('');
+  const [imapPort, setImapPort] = useState('993');
+  const [imapUser, setImapUser] = useState('');
+  const [imapPass, setImapPass] = useState('');
 
   const [showInvite, setShowInvite] = useState(false);
   const [inviteForm, setInviteForm] = useState({ name: '', email: '', password: '', role: 'RECRUITER' });
@@ -61,10 +89,68 @@ export default function ConfiguracoesPage() {
       setUsers(usersRes.data);
       setFormName(orgRes.data.name);
       setFormEmail(orgRes.data.emailInbox || '');
+      setImapHost(orgRes.data.imapHost || '');
+      setImapPort(String(orgRes.data.imapPort || 993));
+      setImapUser(orgRes.data.imapUser || '');
+      setImapPass(orgRes.data.imapPass || '');
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadPreRegistrations() {
+    try {
+      const res = await api.get('/email-intake/pre-registrations');
+      setPreRegs(res.data);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function handleSaveEmail(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.patch('/organizations/me', {
+        emailInbox: formEmail || undefined,
+        imapHost: imapHost || undefined,
+        imapPort: imapPort ? Number(imapPort) : undefined,
+        imapUser: imapUser || undefined,
+        imapPass: imapPass || undefined,
+      });
+      setSuccess('Configuracoes de email salvas!');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCheckInbox() {
+    setCheckingInbox(true);
+    setInboxResult('');
+    try {
+      const res = await api.post('/email-intake/check-inbox');
+      setInboxResult(res.data.message);
+      loadPreRegistrations();
+    } catch (err: any) {
+      setInboxResult(err.response?.data?.message || 'Erro ao verificar caixa de entrada');
+    } finally {
+      setCheckingInbox(false);
+    }
+  }
+
+  async function handleManualIntake(email: string) {
+    try {
+      await api.post('/email-intake/process', { senderEmail: email });
+      setSuccess('Pre-cadastro enviado!');
+      setTimeout(() => setSuccess(''), 3000);
+      loadPreRegistrations();
+    } catch (err) {
+      console.error(err);
     }
   }
 
@@ -174,6 +260,17 @@ export default function ConfiguracoesPage() {
         >
           <Users size={16} />
           Equipe
+        </button>
+        <button
+          onClick={() => { setActiveTab('email'); loadPreRegistrations(); }}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+            activeTab === 'email'
+              ? 'bg-brand-50 text-brand-700 border border-brand-200'
+              : 'bg-white border border-surface-200 text-gray-600 hover:bg-surface-50'
+          }`}
+        >
+          <Inbox size={16} />
+          Email / Captacao
         </button>
       </div>
 
@@ -317,6 +414,168 @@ export default function ConfiguracoesPage() {
           </div>
         </div>
       )}
+      {activeTab === 'email' && (
+        <div className="animate-fade-in space-y-6">
+          <form onSubmit={handleSaveEmail}>
+            <div className="card p-8">
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Configuracao de Email</h2>
+              <p className="text-sm text-gray-500 mb-6">
+                Configure o email de recebimento de curriculos. Quando um candidato enviar um curriculo,
+                o sistema identificara o remetente e enviara um link de pre-cadastro automaticamente.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    <Mail size={14} className="inline mr-1.5 text-gray-400" />
+                    Email para curriculos
+                  </label>
+                  <input
+                    type="email"
+                    value={formEmail}
+                    onChange={(e) => setFormEmail(e.target.value)}
+                    className="input-field"
+                    placeholder="vagas@suaempresa.com"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Servidor IMAP</label>
+                  <input
+                    type="text"
+                    value={imapHost}
+                    onChange={(e) => setImapHost(e.target.value)}
+                    className="input-field"
+                    placeholder="imap.gmail.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Porta IMAP</label>
+                  <input
+                    type="number"
+                    value={imapPort}
+                    onChange={(e) => setImapPort(e.target.value)}
+                    className="input-field"
+                    placeholder="993"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Usuario IMAP</label>
+                  <input
+                    type="text"
+                    value={imapUser}
+                    onChange={(e) => setImapUser(e.target.value)}
+                    className="input-field"
+                    placeholder="vagas@suaempresa.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Senha IMAP</label>
+                  <input
+                    type="password"
+                    value={imapPass}
+                    onChange={(e) => setImapPass(e.target.value)}
+                    className="input-field"
+                    placeholder="Senha ou App Password"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 bg-surface-50 rounded-xl mt-6">
+                <p className="text-xs text-gray-500">
+                  <strong>Gmail:</strong> Use imap.gmail.com, porta 993. Ative o acesso IMAP nas configuracoes do Gmail e use uma &quot;Senha de App&quot; em vez da senha normal.
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  <strong>Outlook:</strong> Use outlook.office365.com, porta 993.
+                </p>
+              </div>
+
+              {success && activeTab === 'email' && (
+                <div className="mt-4 rounded-xl bg-success-50 border border-success-500/20 px-4 py-3 text-sm text-success-700 animate-slide-up">
+                  {success}
+                </div>
+              )}
+
+              <div className="mt-6 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleCheckInbox}
+                  disabled={checkingInbox || !imapHost}
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-brand-600 bg-brand-50 border border-brand-200 hover:bg-brand-100 transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw size={14} className={checkingInbox ? 'animate-spin' : ''} />
+                  {checkingInbox ? 'Verificando...' : 'Verificar Caixa de Entrada'}
+                </button>
+                <button type="submit" className="btn-primary" disabled={saving}>
+                  <Save size={16} />
+                  {saving ? 'Salvando...' : 'Salvar Configuracoes'}
+                </button>
+              </div>
+
+              {inboxResult && (
+                <div className="mt-4 rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-sm text-blue-700">
+                  {inboxResult}
+                </div>
+              )}
+            </div>
+          </form>
+
+          {/* Pre-registrations list */}
+          <div className="card overflow-hidden">
+            <div className="p-6 border-b border-surface-100">
+              <h2 className="text-lg font-bold text-gray-900">Pre-Cadastros Recebidos</h2>
+              <p className="text-sm text-gray-500 mt-0.5">
+                {preRegs.length} pre-cadastro{preRegs.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+
+            {preRegs.length === 0 ? (
+              <div className="p-8 text-center text-gray-400">
+                <Inbox size={40} className="mx-auto mb-3 opacity-50" />
+                <p className="text-sm">Nenhum pre-cadastro recebido ainda</p>
+                <p className="text-xs mt-1">Simule um envio de curriculo ou configure o IMAP para comecar</p>
+              </div>
+            ) : (
+              <div>
+                {preRegs.map((pr, idx) => (
+                  <div key={pr.id} className="table-row flex items-center justify-between px-6 py-4" style={{ animationDelay: `${idx * 50}ms` }}>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-brand-100 to-brand-200 flex items-center justify-center text-brand-600 text-sm font-semibold">
+                        {(pr.senderName || pr.senderEmail).charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="font-semibold text-sm text-gray-900">
+                          {pr.senderName || pr.senderEmail}
+                        </p>
+                        <p className="text-xs text-gray-400">{pr.senderEmail}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className={`badge flex items-center gap-1 ${
+                        pr.status === 'COMPLETED' ? 'bg-success-50 text-success-700' :
+                        pr.status === 'SENT' ? 'bg-blue-50 text-blue-700' :
+                        pr.status === 'OPENED' ? 'bg-purple-50 text-purple-700' :
+                        pr.status === 'EXPIRED' ? 'bg-gray-100 text-gray-500' :
+                        'bg-warning-50 text-warning-600'
+                      }`}>
+                        {pr.status === 'COMPLETED' && <><CheckCircle size={12} /> Cadastrado</>}
+                        {pr.status === 'SENT' && <><Send size={12} /> Enviado</>}
+                        {pr.status === 'OPENED' && <><Eye size={12} /> Aberto</>}
+                        {pr.status === 'PENDING' && <><Clock size={12} /> Pendente</>}
+                        {pr.status === 'EXPIRED' && 'Expirado'}
+                      </span>
+                      <span className="text-xs text-gray-400">
+                        {new Date(pr.createdAt).toLocaleDateString('pt-BR')}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {showInvite && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in"

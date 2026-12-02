@@ -25,13 +25,18 @@ model Organization {
   logo      String?
   plan      Plan     @default(STARTER)
   emailInbox String? // email para recebimento de CVs
+  imapHost   String?
+  imapPort   Int?     @default(993)
+  imapUser   String?
+  imapPass   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users          User[]
-  jobs           Job[]
-  candidates     Candidate[]
-  pipelineStages PipelineStage[]
+  users            User[]
+  jobs             Job[]
+  candidates       Candidate[]
+  pipelineStages   PipelineStage[]
+  preRegistrations PreRegistration[]
 
   @@map("organizations")
 }
@@ -130,26 +135,45 @@ enum CandidateSource {
 }
 
 model Candidate {
-  id             String          @id @default(uuid())
-  name           String
-  email          String
-  phone          String?
-  linkedinUrl    String?
-  city           String?
-  state          String?
-  resumeUrl      String?
-  resumeText     String?         // texto extraido do CV
-  skills         String[]
-  experienceYears Int?
-  education      Json?           // [{degree, institution, year}]
-  experience     Json?           // [{title, company, startDate, endDate}]
-  source         CandidateSource @default(MANUAL)
-  organizationId String
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id               String          @id @default(uuid())
+  name             String
+  email            String
+  phone            String?
+  whatsapp         String?
+  linkedinUrl      String?
+  portfolioUrl     String?
+  birthDate        DateTime?
+  cpf              String?
+  gender           String?         // masculino, feminino, outro, prefiro_nao_informar
+  city             String?
+  state            String?
+  zipCode          String?
+  address          String?
+  resumeUrl        String?
+  resumeText       String?         // texto extraido do CV
+  coverLetter      String?
+  skills           String[]
+  languages        Json?           // [{language, level}]
+  experienceYears  Int?
+  education        Json?           // [{degree, institution, year, status}]
+  experience       Json?           // [{title, company, startDate, endDate, description}]
+  salaryExpectation Float?
+  availabilityDate String?         // imediata, 15dias, 30dias, 60dias
+  isPCD            Boolean         @default(false)
+  pcdDescription   String?
+  hasOwnVehicle    Boolean         @default(false)
+  driverLicense    String?         // A, B, AB, C, D, E
+  availableForTravel Boolean       @default(false)
+  referralName     String?
+  referralContact  String?
+  source           CandidateSource @default(MANUAL)
+  organizationId   String
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  jobs CandidateJob[]
+  jobs             CandidateJob[]
+  preRegistrations PreRegistration[]
 
   @@unique([email, organizationId])
   @@index([organizationId])
@@ -217,4 +241,36 @@ model StageHistory {
 
   @@index([candidateJobId])
   @@map("stage_history")
+}
+
+// ==========================================
+// PRE-CADASTRO (Captacao por Email)
+// ==========================================
+
+enum PreRegistrationStatus {
+  PENDING
+  SENT
+  OPENED
+  COMPLETED
+  EXPIRED
+}
+
+model PreRegistration {
+  id             String                @id @default(uuid())
+  token          String                @unique
+  senderEmail    String
+  senderName     String?
+  resumeFileName String?
+  status         PreRegistrationStatus @default(PENDING)
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  candidateId    String?
+  candidate      Candidate?            @relation(fields: [candidateId], references: [id])
+  createdAt      DateTime              @default(now())
+  expiresAt      DateTime
+  completedAt    DateTime?
+
+  @@index([organizationId, status])
+  @@index([token])
+  @@map("pre_registrations")
 }
