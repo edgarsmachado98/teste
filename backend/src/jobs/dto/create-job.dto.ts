@@ -40,6 +40,11 @@ export class CreateJobDto {
   @IsOptional()
   workMode?: string;
 
+  @ApiProperty({ example: '5x2', required: false })
+  @IsString()
+  @IsOptional()
+  workSchedule?: string;
+
   @ApiProperty({ example: 8000, required: false })
   @IsNumber()
   @IsOptional()
