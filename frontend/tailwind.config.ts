@@ -28,9 +28,10 @@ const config: Config = {
           400: '#D4C9AE',
         },
         sidebar: {
-          DEFAULT: '#1A1A2E',
-          light: '#16213E',
-          accent: '#0F3460',
+          DEFAULT: '#FFFFFF',
+          light: '#F8F9FA',
+          accent: '#F9FAFB',
+          border: '#E5E7EB',
         },
         success: {
           50: '#ECFDF5',

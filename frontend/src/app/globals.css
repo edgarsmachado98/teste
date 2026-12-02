@@ -126,6 +126,10 @@
     background: linear-gradient(180deg, #1A1A2E 0%, #16213E 50%, #0F3460 100%);
   }
 
+  .sidebar-header {
+    background: linear-gradient(135deg, #E8613C 0%, #CC4B28 100%);
+  }
+
   .gradient-brand {
     background: linear-gradient(135deg, #E8613C 0%, #CC4B28 100%);
   }

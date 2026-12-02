@@ -42,18 +42,18 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
   }
 
   return (
-    <aside className="w-72 gradient-sidebar h-screen flex flex-col fixed left-0 top-0 z-30">
-      {/* Logo */}
-      <div className="px-6 pt-8 pb-8">
+    <aside className="w-72 bg-white h-screen flex flex-col fixed left-0 top-0 z-30 border-r border-gray-200">
+      {/* Header terracota */}
+      <div className="gradient-brand px-6 py-5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 gradient-brand rounded-xl flex items-center justify-center shadow-lg shadow-brand-500/20">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-white/20">
             <span className="text-white font-bold text-lg">R</span>
           </div>
           <div>
             <h1 className="text-white font-bold text-xl tracking-tight">
               Recruta
             </h1>
-            <p className="text-white/40 text-[11px] font-medium tracking-wider uppercase">
+            <p className="text-white/60 text-[11px] font-medium tracking-wider uppercase">
               Recrutamento
             </p>
           </div>
@@ -61,7 +61,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
       </div>
 
       {/* Main navigation */}
-      <nav className="flex-1 px-4 space-y-1">
+      <nav className="flex-1 px-4 pt-4 space-y-1">
         {mainNav.map((item) => {
           const active = isActive(item.href);
           return (
@@ -71,25 +71,25 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
               className={`
                 nav-item relative group
                 ${active
-                  ? 'bg-white/10 text-white'
-                  : 'text-white/50 hover:bg-white/5 hover:text-white/80'
+                  ? 'bg-brand-50 text-brand-700'
+                  : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
                 }
               `}
             >
               {active && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-brand-500 rounded-r-full" />
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-brand-500 rounded-r-full" />
               )}
               <item.icon className="h-[18px] w-[18px] shrink-0" />
               <span>{item.label}</span>
               {active && (
-                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-400" />
+                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-500" />
               )}
             </Link>
           );
         })}
 
         {/* Separator */}
-        <div className="!my-4 border-t border-white/10" />
+        <div className="!my-4 border-t border-gray-100" />
 
         {/* Settings */}
         <Link
@@ -97,13 +97,13 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
           className={`
             nav-item relative group
             ${isActive('/dashboard/configuracoes')
-              ? 'bg-white/10 text-white'
-              : 'text-white/50 hover:bg-white/5 hover:text-white/80'
+              ? 'bg-brand-50 text-brand-700'
+              : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
             }
           `}
         >
           {isActive('/dashboard/configuracoes') && (
-            <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-brand-500 rounded-r-full" />
+            <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-brand-500 rounded-r-full" />
           )}
           <Settings className="h-[18px] w-[18px] shrink-0" />
           <span>Configuracoes</span>
@@ -111,7 +111,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
       </nav>
 
       {/* User section */}
-      <div className="p-4 mx-3 mb-4 rounded-xl bg-white/5 border border-white/5">
+      <div className="p-4 mx-3 mb-4 rounded-xl bg-gray-50 border border-gray-100">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 gradient-brand rounded-full flex items-center justify-center shrink-0">
             <span className="text-white text-xs font-semibold">
@@ -119,14 +119,14 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
             </span>
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-white truncate">
+            <p className="text-sm font-medium text-gray-900 truncate">
               {user.name}
             </p>
-            <p className="text-[11px] text-white/40 capitalize">{user.role}</p>
+            <p className="text-[11px] text-gray-400 capitalize">{user.role}</p>
           </div>
           <button
             onClick={onLogout}
-            className="p-1.5 rounded-lg text-white/30 hover:text-white/70 hover:bg-white/10 transition-all duration-200"
+            className="p-1.5 rounded-lg text-gray-300 hover:text-gray-600 hover:bg-gray-100 transition-all duration-200"
             title="Sair"
           >
             <LogOut className="h-4 w-4" />
