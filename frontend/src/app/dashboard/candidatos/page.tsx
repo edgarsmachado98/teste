@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { UserPlus, Search, Mail, Phone, Briefcase } from 'lucide-react';
+import { UserPlus, Search, Mail, Phone, Briefcase, X } from 'lucide-react';
 import api from '@/lib/api';
 import type { Candidate, PaginatedResponse } from '@/types';
 
@@ -61,6 +61,19 @@ export default function CandidatosPage() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    city: '',
+    state: '',
+    source: 'MANUAL',
+    skills: '',
+    linkedinUrl: '',
+  });
 
   useEffect(() => {
     fetchCandidates();
@@ -88,6 +101,47 @@ export default function CandidatosPage() {
     fetchCandidates(search, source);
   }
 
+  function resetForm() {
+    setForm({ name: '', email: '', phone: '', city: '', state: '', source: 'MANUAL', skills: '', linkedinUrl: '' });
+    setCreateError('');
+  }
+
+  function openCreate() {
+    resetForm();
+    setShowCreate(true);
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setCreateError('');
+    try {
+      const payload: Record<string, unknown> = {
+        name: form.name,
+        email: form.email,
+        source: form.source,
+      };
+      if (form.phone) payload.phone = form.phone;
+      if (form.city) payload.city = form.city;
+      if (form.state) payload.state = form.state;
+      if (form.linkedinUrl) payload.linkedinUrl = form.linkedinUrl;
+      if (form.skills.trim()) {
+        payload.skills = form.skills.split(',').map((s) => s.trim()).filter(Boolean);
+      }
+      await api.post('/candidates', payload);
+      setShowCreate(false);
+      fetchCandidates(search, sourceFilter);
+    } catch (err: any) {
+      setCreateError(
+        err.response?.data?.message?.[0] ||
+          err.response?.data?.message ||
+          'Erro ao cadastrar candidato',
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
@@ -99,7 +153,7 @@ export default function CandidatosPage() {
             </span>
           )}
         </div>
-        <button className="btn-primary">
+        <button className="btn-primary" onClick={openCreate}>
           <UserPlus className="w-4 h-4" />
           Novo Candidato
         </button>
@@ -174,7 +228,7 @@ export default function CandidatosPage() {
           <p className="text-sm text-gray-400 mt-1 max-w-sm mx-auto">
             Candidatos aparecerao aqui quando se inscreverem ou forem cadastrados
           </p>
-          <button className="btn-primary mt-6">
+          <button className="btn-primary mt-6" onClick={openCreate}>
             <UserPlus className="w-4 h-4" />
             Cadastrar candidato
           </button>
@@ -250,6 +304,138 @@ export default function CandidatosPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setShowCreate(false)} />
+          <div className="relative bg-white rounded-2xl shadow-warm-xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-slide-up">
+            <div className="flex items-center justify-between p-6 border-b border-surface-100">
+              <h2 className="text-lg font-bold text-gray-900">Novo Candidato</h2>
+              <button
+                onClick={() => setShowCreate(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreate} className="p-6 space-y-4">
+              {createError && (
+                <div className="rounded-xl bg-danger-50 border border-danger-100 px-4 py-3 text-sm text-danger-600">
+                  {createError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Nome *</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                    className="input-field"
+                    placeholder="Nome completo"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    className="input-field"
+                    placeholder="email@exemplo.com"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Telefone</label>
+                  <input
+                    type="text"
+                    value={form.phone}
+                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                    className="input-field"
+                    placeholder="(11) 99999-0000"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Cidade</label>
+                  <input
+                    type="text"
+                    value={form.city}
+                    onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
+                    className="input-field"
+                    placeholder="Sao Paulo"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Estado</label>
+                  <input
+                    type="text"
+                    value={form.state}
+                    onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
+                    className="input-field"
+                    placeholder="SP"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Origem</label>
+                  <select
+                    value={form.source}
+                    onChange={(e) => setForm((p) => ({ ...p, source: e.target.value }))}
+                    className="input-field"
+                  >
+                    {Object.entries(sourceConfig).map(([key, cfg]) => (
+                      <option key={key} value={key}>{cfg.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">LinkedIn</label>
+                  <input
+                    type="url"
+                    value={form.linkedinUrl}
+                    onChange={(e) => setForm((p) => ({ ...p, linkedinUrl: e.target.value }))}
+                    className="input-field"
+                    placeholder="https://linkedin.com/in/..."
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Habilidades</label>
+                  <input
+                    type="text"
+                    value={form.skills}
+                    onChange={(e) => setForm((p) => ({ ...p, skills: e.target.value }))}
+                    className="input-field"
+                    placeholder="React, TypeScript, Node.js (separadas por virgula)"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn-primary" disabled={creating}>
+                  {creating ? 'Salvando...' : 'Cadastrar'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

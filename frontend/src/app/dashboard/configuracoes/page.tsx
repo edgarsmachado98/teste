@@ -11,6 +11,7 @@ import {
   UserPlus,
   Shield,
   Trash2,
+  X,
 } from 'lucide-react';
 
 interface OrgData {
@@ -40,6 +41,11 @@ export default function ConfiguracoesPage() {
 
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
+
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteForm, setInviteForm] = useState({ name: '', email: '', password: '', role: 'RECRUITER' });
+  const [inviteSaving, setInviteSaving] = useState(false);
+  const [inviteError, setInviteError] = useState('');
 
   useEffect(() => {
     loadData();
@@ -76,6 +82,26 @@ export default function ConfiguracoesPage() {
       console.error(err);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setInviteError('');
+    setInviteSaving(true);
+    try {
+      await api.post('/users', inviteForm);
+      setShowInvite(false);
+      setInviteForm({ name: '', email: '', password: '', role: 'RECRUITER' });
+      loadData();
+    } catch (err: any) {
+      setInviteError(
+        err.response?.data?.message?.[0] ||
+          err.response?.data?.message ||
+          'Erro ao convidar membro',
+      );
+    } finally {
+      setInviteSaving(false);
     }
   }
 
@@ -243,7 +269,7 @@ export default function ConfiguracoesPage() {
                   {users.length} {users.length === 1 ? 'membro' : 'membros'}
                 </p>
               </div>
-              <button className="btn-primary">
+              <button className="btn-primary" onClick={() => setShowInvite(true)}>
                 <UserPlus size={16} />
                 Convidar
               </button>
@@ -288,6 +314,100 @@ export default function ConfiguracoesPage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+      {showInvite && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in"
+          onClick={() => setShowInvite(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-warm-xl w-full max-w-md mx-4 animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-6 border-b border-surface-100">
+              <h2 className="text-lg font-bold text-gray-900">Convidar Membro</h2>
+              <button
+                onClick={() => setShowInvite(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleInvite} className="p-6 space-y-4">
+              {inviteError && (
+                <div className="rounded-xl bg-danger-50 border border-danger-100 px-4 py-3 text-sm text-danger-600 animate-slide-up">
+                  {inviteError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Nome</label>
+                <input
+                  type="text"
+                  required
+                  value={inviteForm.name}
+                  onChange={(e) => setInviteForm((f) => ({ ...f, name: e.target.value }))}
+                  className="input-field"
+                  placeholder="Nome completo"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={inviteForm.email}
+                  onChange={(e) => setInviteForm((f) => ({ ...f, email: e.target.value }))}
+                  className="input-field"
+                  placeholder="email@empresa.com"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Senha inicial</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={inviteForm.password}
+                  onChange={(e) => setInviteForm((f) => ({ ...f, password: e.target.value }))}
+                  className="input-field"
+                  placeholder="Minimo 8 caracteres"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Perfil</label>
+                <select
+                  value={inviteForm.role}
+                  onChange={(e) => setInviteForm((f) => ({ ...f, role: e.target.value }))}
+                  className="input-field"
+                >
+                  <option value="ADMIN">Administrador</option>
+                  <option value="RECRUITER">Recrutador</option>
+                  <option value="MANAGER">Gestor</option>
+                  <option value="VIEWER">Visualizador</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowInvite(false)}
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn-primary" disabled={inviteSaving}>
+                  <UserPlus size={16} />
+                  {inviteSaving ? 'Convidando...' : 'Convidar'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
