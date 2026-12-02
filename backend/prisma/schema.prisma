@@ -94,6 +94,7 @@ model Job {
   location       String?
   workMode       String?      // presencial, remoto, hibrido
   workSchedule   String?      // 5x2, 6x1, 12x36, escala, flexivel
+  workShift      String?      // manha, tarde, noite, integral, alternado
   salaryMin      Float?
   salaryMax      Float?
   contractType   ContractType @default(CLT)

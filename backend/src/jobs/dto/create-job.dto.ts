@@ -45,6 +45,11 @@ export class CreateJobDto {
   @IsOptional()
   workSchedule?: string;
 
+  @ApiProperty({ example: 'integral', required: false })
+  @IsString()
+  @IsOptional()
+  workShift?: string;
+
   @ApiProperty({ example: 8000, required: false })
   @IsNumber()
   @IsOptional()

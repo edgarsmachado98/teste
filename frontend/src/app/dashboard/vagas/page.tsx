@@ -38,6 +38,7 @@ const emptyForm = {
   contractType: 'CLT',
   workMode: '',
   workSchedule: '',
+  workShift: '',
   salaryMin: '',
   salaryMax: '',
 };
@@ -100,6 +101,7 @@ export default function VagasPage() {
       if (form.contractType) payload.contractType = form.contractType;
       if (form.workMode) payload.workMode = form.workMode;
       if (form.workSchedule) payload.workSchedule = form.workSchedule;
+      if (form.workShift) payload.workShift = form.workShift;
       if (form.salaryMin) payload.salaryMin = Number(form.salaryMin);
       if (form.salaryMax) payload.salaryMax = Number(form.salaryMax);
 
@@ -350,7 +352,7 @@ export default function VagasPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">
                     Tipo de contrato
@@ -399,6 +401,23 @@ export default function VagasPage() {
                     <option value="4x3">4x3 (4 dias)</option>
                     <option value="escala">Escala rotativa</option>
                     <option value="flexivel">Horario flexivel</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Turno
+                  </label>
+                  <select
+                    value={form.workShift}
+                    onChange={(e) => updateForm('workShift', e.target.value)}
+                    className="input-field"
+                  >
+                    <option value="">Selecione</option>
+                    <option value="manha">Manha</option>
+                    <option value="tarde">Tarde</option>
+                    <option value="noite">Noite</option>
+                    <option value="integral">Integral</option>
+                    <option value="alternado">Alternado</option>
                   </select>
                 </div>
               </div>
