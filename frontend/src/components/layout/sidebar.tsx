@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -9,6 +10,8 @@ import {
   GitBranch,
   Settings,
   LogOut,
+  ChevronRight,
+  type LucideIcon,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -16,12 +19,67 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
-const mainNav = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/dashboard/vagas', label: 'Vagas', icon: Briefcase },
-  { href: '/dashboard/candidatos', label: 'Candidatos', icon: Users },
-  { href: '/dashboard/pipeline', label: 'Pipeline', icon: GitBranch },
+interface SubItem {
+  href: string;
+  label: string;
+}
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  children?: SubItem[];
+}
+
+const mainNav: NavItem[] = [
+  {
+    href: '/dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    children: [
+      { href: '/dashboard', label: 'Visao Geral' },
+      { href: '/dashboard/relatorios', label: 'Relatorios' },
+    ],
+  },
+  {
+    href: '/dashboard/vagas',
+    label: 'Vagas',
+    icon: Briefcase,
+    children: [
+      { href: '/dashboard/vagas', label: 'Todas as Vagas' },
+      { href: '/dashboard/vagas/nova', label: 'Nova Vaga' },
+    ],
+  },
+  {
+    href: '/dashboard/candidatos',
+    label: 'Candidatos',
+    icon: Users,
+    children: [
+      { href: '/dashboard/candidatos', label: 'Todos' },
+      { href: '/dashboard/candidatos/banco', label: 'Banco de Talentos' },
+      { href: '/dashboard/candidatos/novo', label: 'Novo Candidato' },
+    ],
+  },
+  {
+    href: '/dashboard/pipeline',
+    label: 'Pipeline',
+    icon: GitBranch,
+    children: [
+      { href: '/dashboard/pipeline', label: 'Visao Geral' },
+      { href: '/dashboard/pipeline/vaga', label: 'Por Vaga' },
+    ],
+  },
 ];
+
+const settingsNav: NavItem = {
+  href: '/dashboard/configuracoes',
+  label: 'Configuracoes',
+  icon: Settings,
+  children: [
+    { href: '/dashboard/configuracoes', label: 'Empresa' },
+    { href: '/dashboard/configuracoes/equipe', label: 'Equipe' },
+  ],
+};
 
 function getInitials(name: string) {
   return name
@@ -33,13 +91,91 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-export function Sidebar({ user, onLogout }: SidebarProps) {
-  const pathname = usePathname();
+function NavItemWithSub({
+  item,
+  pathname,
+}: {
+  item: NavItem;
+  pathname: string;
+}) {
+  const [open, setOpen] = useState(false);
 
   function isActive(href: string) {
     if (href === '/dashboard') return pathname === '/dashboard';
     return pathname.startsWith(href);
   }
+
+  function isSectionActive() {
+    if (item.href === '/dashboard') {
+      return pathname === '/dashboard' || item.children?.some((c) => c.href !== '/dashboard' && pathname.startsWith(c.href));
+    }
+    return pathname.startsWith(item.href);
+  }
+
+  const sectionActive = isSectionActive();
+  const hasChildren = item.children && item.children.length > 0;
+
+  return (
+    <div
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <Link
+        href={item.href}
+        className={`
+          nav-item relative group
+          ${sectionActive
+            ? 'bg-brand-50 text-brand-700'
+            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
+          }
+        `}
+      >
+        {sectionActive && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-brand-500 rounded-r-full" />
+        )}
+        <item.icon className="h-[18px] w-[18px] shrink-0" />
+        <span>{item.label}</span>
+        {hasChildren && (
+          <ChevronRight
+            className={`ml-auto h-3.5 w-3.5 transition-transform duration-200 ${
+              open ? 'rotate-90' : ''
+            } ${sectionActive ? 'text-brand-400' : 'text-gray-300'}`}
+          />
+        )}
+      </Link>
+
+      {hasChildren && (
+        <div
+          className={`overflow-hidden transition-all duration-200 ease-in-out ${
+            open ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
+          }`}
+        >
+          <div className="ml-9 mr-2 mt-0.5 mb-1 space-y-0.5 border-l-2 border-gray-100 pl-3">
+            {item.children!.map((sub) => {
+              const subActive = isActive(sub.href);
+              return (
+                <Link
+                  key={sub.href}
+                  href={sub.href}
+                  className={`block rounded-lg px-3 py-1.5 text-[13px] transition-all duration-150 ${
+                    subActive
+                      ? 'text-brand-600 font-semibold bg-brand-50/60'
+                      : 'text-gray-400 hover:text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  {sub.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Sidebar({ user, onLogout }: SidebarProps) {
+  const pathname = usePathname();
 
   return (
     <aside className="w-72 bg-white h-screen flex flex-col fixed left-0 top-0 z-30 border-r border-gray-200">
@@ -61,53 +197,16 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
       </div>
 
       {/* Main navigation */}
-      <nav className="flex-1 px-4 pt-4 space-y-1">
-        {mainNav.map((item) => {
-          const active = isActive(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`
-                nav-item relative group
-                ${active
-                  ? 'bg-brand-50 text-brand-700'
-                  : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
-                }
-              `}
-            >
-              {active && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-brand-500 rounded-r-full" />
-              )}
-              <item.icon className="h-[18px] w-[18px] shrink-0" />
-              <span>{item.label}</span>
-              {active && (
-                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-500" />
-              )}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 px-4 pt-4 space-y-1 overflow-y-auto">
+        {mainNav.map((item) => (
+          <NavItemWithSub key={item.href} item={item} pathname={pathname} />
+        ))}
 
         {/* Separator */}
         <div className="!my-4 border-t border-gray-100" />
 
         {/* Settings */}
-        <Link
-          href="/dashboard/configuracoes"
-          className={`
-            nav-item relative group
-            ${isActive('/dashboard/configuracoes')
-              ? 'bg-brand-50 text-brand-700'
-              : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
-            }
-          `}
-        >
-          {isActive('/dashboard/configuracoes') && (
-            <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-brand-500 rounded-r-full" />
-          )}
-          <Settings className="h-[18px] w-[18px] shrink-0" />
-          <span>Configuracoes</span>
-        </Link>
+        <NavItemWithSub item={settingsNav} pathname={pathname} />
       </nav>
 
       {/* User section */}
