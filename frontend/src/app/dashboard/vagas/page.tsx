@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Search, Users, MapPin, Calendar } from 'lucide-react';
+import { Plus, Search, Users, MapPin, Calendar, X } from 'lucide-react';
 import api from '@/lib/api';
 import type { Job, PaginatedResponse } from '@/types';
 
@@ -29,12 +29,29 @@ function formatDate(date: string) {
   }).format(new Date(date));
 }
 
+const emptyForm = {
+  title: '',
+  description: '',
+  requirements: '',
+  department: '',
+  location: '',
+  contractType: 'CLT',
+  workMode: '',
+  salaryMin: '',
+  salaryMax: '',
+};
+
 export default function VagasPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   useEffect(() => {
     fetchJobs();
@@ -57,6 +74,47 @@ export default function VagasPage() {
     fetchJobs();
   }
 
+  function updateForm(field: string, value: string) {
+    setForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  function openCreate() {
+    setForm(emptyForm);
+    setCreateError('');
+    setShowCreate(true);
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setCreateError('');
+    try {
+      const payload: Record<string, unknown> = {
+        title: form.title,
+        description: form.description,
+        requirements: form.requirements,
+      };
+      if (form.department) payload.department = form.department;
+      if (form.location) payload.location = form.location;
+      if (form.contractType) payload.contractType = form.contractType;
+      if (form.workMode) payload.workMode = form.workMode;
+      if (form.salaryMin) payload.salaryMin = Number(form.salaryMin);
+      if (form.salaryMax) payload.salaryMax = Number(form.salaryMax);
+
+      await api.post('/jobs', payload);
+      setShowCreate(false);
+      fetchJobs();
+    } catch (err: any) {
+      setCreateError(
+        err.response?.data?.message?.[0] ||
+          err.response?.data?.message ||
+          'Erro ao criar vaga',
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
@@ -68,7 +126,7 @@ export default function VagasPage() {
             </span>
           )}
         </div>
-        <button className="btn-primary">
+        <button className="btn-primary" onClick={openCreate}>
           <Plus className="w-4 h-4" />
           Nova Vaga
         </button>
@@ -136,7 +194,7 @@ export default function VagasPage() {
           <p className="text-sm text-gray-400 mt-1 max-w-sm mx-auto">
             Crie sua primeira vaga para comecar a receber candidatos
           </p>
-          <button className="btn-primary mt-6">
+          <button className="btn-primary mt-6" onClick={openCreate}>
             <Plus className="w-4 h-4" />
             Criar primeira vaga
           </button>
@@ -190,6 +248,200 @@ export default function VagasPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Create Job Modal */}
+      {showCreate && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-12 pb-12 overflow-y-auto"
+          onClick={() => setShowCreate(false)}
+        >
+          <div className="fixed inset-0 bg-black/30 backdrop-blur-sm" />
+          <div
+            className="relative w-full max-w-2xl rounded-2xl bg-white shadow-warm-xl p-8 animate-slide-up mx-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-gray-900">Nova Vaga</h2>
+              <button
+                onClick={() => setShowCreate(false)}
+                className="p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-surface-100 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {createError && (
+              <div className="mb-4 rounded-xl bg-danger-50 border border-danger-100 px-4 py-3 text-sm text-danger-600 animate-slide-up">
+                {createError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreate} className="space-y-5">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Titulo da vaga <span className="text-danger-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.title}
+                  onChange={(e) => updateForm('title', e.target.value)}
+                  className="input-field"
+                  placeholder="Ex: Desenvolvedor Full Stack Senior"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Descricao <span className="text-danger-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={form.description}
+                  onChange={(e) => updateForm('description', e.target.value)}
+                  className="input-field resize-none"
+                  placeholder="Descreva a vaga, responsabilidades e beneficios..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Requisitos <span className="text-danger-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={form.requirements}
+                  onChange={(e) => updateForm('requirements', e.target.value)}
+                  className="input-field resize-none"
+                  placeholder="Ex: 3+ anos com React, Node.js, PostgreSQL..."
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Departamento
+                  </label>
+                  <input
+                    type="text"
+                    value={form.department}
+                    onChange={(e) => updateForm('department', e.target.value)}
+                    className="input-field"
+                    placeholder="Ex: Tecnologia"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Localidade
+                  </label>
+                  <input
+                    type="text"
+                    value={form.location}
+                    onChange={(e) => updateForm('location', e.target.value)}
+                    className="input-field"
+                    placeholder="Ex: Sao Paulo, SP"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Tipo de contrato
+                  </label>
+                  <select
+                    value={form.contractType}
+                    onChange={(e) => updateForm('contractType', e.target.value)}
+                    className="input-field"
+                  >
+                    <option value="CLT">CLT</option>
+                    <option value="PJ">PJ</option>
+                    <option value="TEMPORARY">Temporario</option>
+                    <option value="INTERNSHIP">Estagio</option>
+                    <option value="FREELANCER">Freelancer</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Modelo de trabalho
+                  </label>
+                  <select
+                    value={form.workMode}
+                    onChange={(e) => updateForm('workMode', e.target.value)}
+                    className="input-field"
+                  >
+                    <option value="">Selecione</option>
+                    <option value="presencial">Presencial</option>
+                    <option value="remoto">Remoto</option>
+                    <option value="hibrido">Hibrido</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Salario minimo (R$)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.salaryMin}
+                    onChange={(e) => updateForm('salaryMin', e.target.value)}
+                    className="input-field"
+                    placeholder="Ex: 8000"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Salario maximo (R$)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.salaryMax}
+                    onChange={(e) => updateForm('salaryMax', e.target.value)}
+                    className="input-field"
+                    placeholder="Ex: 15000"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="px-5 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-surface-100 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="btn-primary disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {creating ? (
+                    <span className="flex items-center gap-2">
+                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      Criando...
+                    </span>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      Criar Vaga
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
