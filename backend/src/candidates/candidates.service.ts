@@ -36,7 +36,7 @@ export class CandidatesService {
   }
 
   async findAll(organizationId: string, query: QueryCandidatesDto) {
-    const { search, source, skills, page = 1, limit = 20 } = query;
+    const { search, source, skills, tags, talentPool, city, state, minExperience, available, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
 
     const where: Prisma.CandidateWhereInput = {
@@ -45,6 +45,7 @@ export class CandidatesService {
         OR: [
           { name: { contains: search, mode: 'insensitive' } },
           { email: { contains: search, mode: 'insensitive' } },
+          { skills: { hasSome: [search] } },
         ],
       }),
       ...(source && { source }),
@@ -53,6 +54,16 @@ export class CandidatesService {
           hasSome: skills.split(',').map((s) => s.trim()),
         },
       }),
+      ...(tags && {
+        tags: {
+          hasSome: tags.split(',').map((t) => t.trim()),
+        },
+      }),
+      ...(talentPool !== undefined && { talentPool }),
+      ...(city && { city: { contains: city, mode: 'insensitive' } }),
+      ...(state && { state: { equals: state, mode: 'insensitive' } }),
+      ...(minExperience && { experienceYears: { gte: minExperience } }),
+      ...(available && { jobs: { none: {} } }),
     };
 
     const [data, total] = await Promise.all([
@@ -166,6 +177,24 @@ export class CandidatesService {
       }
       throw error;
     }
+  }
+
+  async toggleTalentPool(id: string, organizationId: string) {
+    const candidate = await this.findOne(id, organizationId);
+    return this.prisma.candidate.update({
+      where: { id },
+      data: { talentPool: !candidate.talentPool },
+      select: { id: true, talentPool: true },
+    });
+  }
+
+  async updateTags(id: string, organizationId: string, tags: string[]) {
+    await this.findOne(id, organizationId);
+    return this.prisma.candidate.update({
+      where: { id },
+      data: { tags },
+      select: { id: true, tags: true },
+    });
   }
 
   async getStats(organizationId: string) {

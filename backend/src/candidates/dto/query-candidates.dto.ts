@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsEnum, IsNumber, Min } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsNumber, IsBoolean, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { CandidateSource } from '@prisma/client';
@@ -18,6 +18,39 @@ export class QueryCandidatesDto {
   @IsOptional()
   @IsString()
   skills?: string;
+
+  @ApiPropertyOptional({ description: 'Tags separadas por virgula' })
+  @IsOptional()
+  @IsString()
+  tags?: string;
+
+  @ApiPropertyOptional({ description: 'Filtrar por banco de talentos' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  talentPool?: boolean;
+
+  @ApiPropertyOptional({ description: 'Cidade' })
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @ApiPropertyOptional({ description: 'Estado' })
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @ApiPropertyOptional({ description: 'Anos minimos de experiencia' })
+  @IsOptional()
+  @Transform(({ value }) => parseInt(value, 10))
+  @IsNumber()
+  minExperience?: number;
+
+  @ApiPropertyOptional({ description: 'Sem vagas vinculadas' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  available?: boolean;
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()

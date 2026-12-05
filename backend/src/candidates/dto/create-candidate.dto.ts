@@ -158,4 +158,20 @@ export class CreateCandidateDto {
   @IsOptional()
   @IsString()
   coverLetter?: string;
+
+  @ApiPropertyOptional({ example: ['Destaque', 'Senior'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  talentPool?: boolean;
 }

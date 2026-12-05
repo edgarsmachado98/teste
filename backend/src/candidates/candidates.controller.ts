@@ -88,6 +88,27 @@ export class CandidatesController {
     return this.candidatesService.remove(id, user.organizationId);
   }
 
+  @Patch(':id/talent-pool')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Adicionar/remover do banco de talentos' })
+  toggleTalentPool(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.candidatesService.toggleTalentPool(id, user.organizationId);
+  }
+
+  @Patch(':id/tags')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Atualizar tags do candidato' })
+  updateTags(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { tags: string[] },
+  ) {
+    return this.candidatesService.updateTags(id, user.organizationId, body.tags);
+  }
+
   @Post(':id/apply')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Vincular candidato a uma vaga' })
