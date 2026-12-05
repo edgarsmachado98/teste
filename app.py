@@ -180,10 +180,10 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     @app.get("/manifest.webmanifest")
     def manifest():
         return jsonify({
-            "name": "Carteira de Aportes", "short_name": "Carteira", "lang": "pt-BR",
+            "name": "Prospera · finanças da família", "short_name": "Prospera", "lang": "pt-BR",
             "start_url": "/", "scope": "/", "display": "standalone",
-            "background_color": "#15181c", "theme_color": "#15181c",
-            "description": "Gestão de aportes, proventos e análise de investimentos da família",
+            "background_color": "#0f2a22", "theme_color": "#0f2a22",
+            "description": "Orçamento, investimentos e compras da família em um só lugar",
             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
                       {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png",
@@ -1660,7 +1660,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     def api_teste_telegram():
         exigir_admin()
         try:
-            notificacoes.enviar_telegram("✅ Carteira de Aportes: os alertas por Telegram estão funcionando.")
+            notificacoes.enviar_telegram("✅ Prospera: os alertas por Telegram estão funcionando.")
         except Exception as e:
             return erro(f"Não foi possível enviar: {e}", 502)
         return jsonify({"ok": True})
@@ -1839,7 +1839,7 @@ if __name__ == "__main__":
     porta = int(os.environ.get("PORT", 5000))
     if porta_ocupada(porta):
         # no Windows dois servidores podem ficar na mesma porta e o antigo continua respondendo
-        print(f"\nJá existe uma Carteira de Aportes aberta na porta {porta}.\n"
+        print(f"\nJá existe uma Prospera aberta na porta {porta}.\n"
               "Feche a outra janela do programa (Ctrl+C nela) ou finalize o python.exe no Gerenciador de Tarefas,\n"
               "e rode python app.py de novo. Assim a versão nova é a que fica no ar.\n")
         raise SystemExit(1)
@@ -1849,6 +1849,6 @@ if __name__ == "__main__":
     notificacoes.iniciar_automatico(aplicacao)
     if os.environ.get("CARTEIRA_ATUALIZACAO_AUTOMATICA", "1") != "0":
         cotacoes_automaticas(aplicacao)
-    print("\nCarteira de Aportes no ar. Para abrir:\n" + enderecos_de_acesso(porta) + "\n")
+    print("\nProspera no ar. Para abrir:\n" + enderecos_de_acesso(porta) + "\n")
     aplicacao.run(host="0.0.0.0", port=porta,
                   debug=os.environ.get("FLASK_DEBUG") == "1")

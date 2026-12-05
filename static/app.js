@@ -86,11 +86,14 @@ document.addEventListener("focusout", ev => {
 });
 
 // ---------------- Navegação ----------------
-document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+document.querySelectorAll("nav button[data-tab]").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("ativo", x === b));
+  const grupo = b.closest("details.grupo-menu");
+  if (grupo) grupo.open = true;
   $("#titulo-pagina").textContent = b.dataset.titulo;
   $("#sub-pagina").textContent = b.dataset.sub;
-  document.title = `${b.dataset.titulo} · Carteira de Aportes`;
+  document.title = `${b.dataset.titulo} · Prospera`;
+  document.dispatchEvent(new CustomEvent("aba-mudou", { detail: b.dataset.tab }));
   document.body.classList.remove("menu-aberto");
   window.scrollTo({ top: 0 });
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("visivel", t.id === "tab-" + b.dataset.tab));
@@ -1984,7 +1987,7 @@ carregarCarteiras().then(() => {
     document.querySelector('nav button[data-tab="acessos"]').click();
     return;
   }
-  carregarCarteira();
+  (window.ABAS_MODULOS?.inicio || carregarCarteira)();
   carregarAportes();
   carregarAlertas();
 }).catch(e => toast(e.message, true));

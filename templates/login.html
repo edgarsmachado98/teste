@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ "Configuração inicial" if configurar else "Entrar" }} · Carteira de Aportes</title>
+  <title>{{ "Configuração inicial" if configurar else "Entrar" }} · Prospera</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#15181c">
+  <meta name="theme-color" content="#0f2a22">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Carteira">
+  <meta name="apple-mobile-web-app-title" content="Prospera">
   <script>try { var t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='tema.js') }}" defer></script>
@@ -17,16 +17,16 @@
 <body class="pagina-login">
   <aside class="login-apresentacao">
     <div class="marca">
-      <span class="logo"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8"/><path d="M14 7h6v6"/></svg></span>
-      <div><strong>Carteira</strong><small>de Aportes</small></div>
+      <span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f7a5a"/><rect x="9" y="22" width="5" height="9" rx="1.5" fill="#bfe6d6"/><rect x="17.5" y="16" width="5" height="15" rx="1.5" fill="#e7f3ee"/><rect x="26" y="10" width="5" height="21" rx="1.5" fill="#d4a640"/><path d="M8 17 L18 11 L24 14 L32 7" stroke="#d4a640" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <div><strong>Prospera</strong><small>finanças da família</small></div>
     </div>
     <div>
-      <h2>Seu patrimônio organizado em um só lugar.</h2>
-      <p>Acompanhe aportes, proventos e rentabilidade das carteiras da família, com cotações atualizadas durante o pregão.</p>
-      <ul>
-        <li>Posição consolidada de ações, FIIs, renda fixa e Tesouro</li>
-        <li>Rentabilidade comparada ao CDI, IPCA e Ibovespa</li>
-        <li>Agenda de proventos e apoio à declaração do IR</li>
+      <h2>Sua família no caminho da prosperidade.</h2>
+      <p class="slogan">Controle hoje, prospere sempre.</p>
+      <ul class="pilares">
+        <li><i>1</i>Orçamento do mês, salários, cartões e contas da família</li>
+        <li><i>2</i>Investimentos, proventos e Imposto de Renda em um só lugar</li>
+        <li><i>3</i>Lista de compras com o menor preço pela nota fiscal</li>
       </ul>
     </div>
     <p class="rodape-login">Acesso restrito · uso familiar</p>
@@ -34,10 +34,11 @@
   <div class="login-form">
   <main class="caixa-login">
     <div class="marca marca-login">
-      <span class="logo"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8"/><path d="M14 7h6v6"/></svg></span>
-      <div><strong>Carteira</strong><small>de Aportes</small></div>
+      <span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f7a5a"/><rect x="9" y="22" width="5" height="9" rx="1.5" fill="#bfe6d6"/><rect x="17.5" y="16" width="5" height="15" rx="1.5" fill="#e7f3ee"/><rect x="26" y="10" width="5" height="21" rx="1.5" fill="#d4a640"/><path d="M8 17 L18 11 L24 14 L32 7" stroke="#d4a640" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <div><strong>Prospera</strong><small>finanças da família</small></div>
     </div>
-    <h1>{{ "Configuração inicial" if configurar else "Entrar na sua conta" }}</h1>
+    <h1>{{ "Configuração inicial" if configurar else "Entrar" }}</h1>
+    {% if not configurar %}<p class="dica boas-vindas">Bem-vindo de volta à Prospera.</p>{% endif %}
     {% if configurar %}
       <p class="dica">Primeiro acesso: crie a conta de <strong>administrador</strong>. Os dados já existentes
         no sistema passam a pertencer à carteira dele. Depois você cadastra os demais usuários e carteiras.</p>

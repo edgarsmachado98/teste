@@ -1,5 +1,5 @@
 /* Service worker: o app abre mesmo com a rede instável (dados sempre vêm do servidor). */
-const CACHE = "carteira-v1";
+const CACHE = "prospera-v1";
 const ESSENCIAIS = ["/static/style.css", "/static/app.js", "/static/vendor/chart.umd.min.js", "/static/icons/icon-192.png"];
 
 self.addEventListener("install", ev => {
@@ -24,6 +24,6 @@ self.addEventListener("fetch", ev => {
     return resp;
   }).catch(() => caches.match(ev.request).then(r => r || new Response(
     "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><body style='font-family:system-ui;padding:2em'>" +
-    "<h2>Sem conexão com o servidor</h2><p>Verifique se o computador com a Carteira de Aportes está ligado e conectado.</p>",
+    "<h2>Sem conexão com o servidor</h2><p>Verifique se o computador com a Prospera está ligado e conectado.</p>",
     { headers: { "Content-Type": "text/html; charset=utf-8" } }))));
 });

@@ -1595,7 +1595,7 @@
     $("#nav-btn-cartoes").classList.add("aberto-pai");
     $("#titulo-pagina").textContent = c ? c.nome : "Cartão";
     $("#sub-pagina").textContent = "Faturas mês a mês, limite e avisos do cartão";
-    document.title = `${c ? c.nome : "Cartão"} · Carteira de Aportes`;
+    document.title = `${c ? c.nome : "Cartão"} · Prospera`;
     document.body.classList.remove("menu-aberto");
     window.scrollTo({ top: 0 });
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("visivel", t.id === "tab-plan-cartao"));
