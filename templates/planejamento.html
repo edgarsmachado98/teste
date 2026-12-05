@@ -267,6 +267,42 @@
     </dialog>
   </section>
 
+  <section id="tab-plan-salarios" class="tab">
+    <div class="sal-topo">
+      <p class="dica">Atualize aqui o salário de cada pessoa. Com <strong>“todo mês”</strong> marcado, o valor novo vale do mês
+        escolhido em diante e a previsão dos próximos meses muda junto; os meses anteriores ficam como estavam.</p>
+      <div class="sal-total" id="sal-total"></div>
+    </div>
+    <div class="sal-grade" id="sal-pessoas"></div>
+
+    <dialog id="dlg-salario" class="dialogo">
+      <form id="form-salario" method="dialog" autocomplete="off">
+        <h3 id="sal-titulo">Reajustar salário</h3>
+        <p id="sal-sub"></p>
+        <input type="hidden" name="rid"><input type="hidden" name="carteira_id">
+        <div class="sal-campos">
+          <label class="so-novo">Descrição <input name="descricao" maxlength="120" placeholder="Ex.: Salário Moinho"></label>
+          <div class="form-linha">
+            <label>Valor líquido <span class="campo-moeda"><em>R$</em><input type="text" inputmode="decimal" data-moeda name="valor" required placeholder="0,00"></span></label>
+            <label><span>Valor bruto <small class="dica">(opcional)</small></span> <span class="campo-moeda"><em>R$</em><input type="text" inputmode="decimal" data-moeda name="valor_bruto" placeholder="0,00"></span></label>
+          </div>
+          <div class="form-linha">
+            <label><span data-rotulo-mes>A partir de</span> <input type="month" name="mes" required></label>
+            <label class="so-novo">Dia do pagamento <input type="number" name="dia" min="1" max="31" value="5"></label>
+          </div>
+          <label class="linha-interruptor so-reajuste"><span><strong>Todo mês</strong>
+            <small>Desmarcado, muda só o mês escolhido (ex.: hora extra) e os seguintes continuam como antes.</small></span>
+            <span class="interruptor"><input type="checkbox" name="todo_mes" checked><span></span></span></label>
+          <p class="sal-previa" id="sal-previa" aria-live="polite"></p>
+        </div>
+        <div class="dialogo-acoes">
+          <button type="button" class="secundario" data-fechar-salario>Cancelar</button>
+          <button type="submit" class="btn" id="sal-salvar">Salvar</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
+
   <section id="tab-plan-orcamento" class="tab">
     <div class="plan-barra">
       <div class="seletor-mes" data-mes-nav>

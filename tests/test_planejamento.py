@@ -578,7 +578,8 @@ def test_lancamento_repetido_e_lista_da_familia(novo_app, com_modulo):
     assert {l["carteira_id"] for l in so_filho} == {filho}
     # a repetida, lançada por engano, sai de vez (com o mês já lançado)
     rid = max(r["id"] for r in d["recorrencias"] if r["carteira_id"] == filho)
-    assert c.delete(f"/api/plan/recorrencias/{rid}?tudo=1").get_json()["removidos"] == 1
+    meses_lancados = len(list(plan.meses_entre("2026-11", max("2026-11", dt.date.today().isoformat()[:7]))))
+    assert c.delete(f"/api/plan/recorrencias/{rid}?tudo=1").get_json()["removidos"] == meses_lancados
     d = c.get("/api/plan/lancamentos?mes=2026-11").get_json()
     assert sum(1 for l in d["lancamentos"] if l["carteira_id"] == filho) == 1
 

@@ -61,6 +61,17 @@ CREATE TABLE IF NOT EXISTS fin_lancamentos (
 );
 CREATE INDEX IF NOT EXISTS fin_lanc_data ON fin_lancamentos (carteira_id, data);
 
+-- Histórico de reajustes das receitas fixas (salário): valor anterior e novo a partir de um mês.
+CREATE TABLE IF NOT EXISTS fin_reajustes (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    recorrencia_id  INTEGER NOT NULL REFERENCES fin_recorrencias(id) ON DELETE CASCADE,
+    mes             TEXT NOT NULL,                 -- AAAA-MM a partir do qual vale
+    valor_anterior  REAL,
+    valor           REAL NOT NULL,
+    so_no_mes       INTEGER NOT NULL DEFAULT 0,    -- 1 = mudou só aquele mês (os seguintes continuam como antes)
+    criado_em       TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS fin_cartoes (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     carteira_id    INTEGER NOT NULL REFERENCES carteiras(id) ON DELETE CASCADE,

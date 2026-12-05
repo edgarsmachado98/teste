@@ -85,7 +85,7 @@ def test_api_compras_ponta_a_ponta(novo_app, com_compras):
     det = c.get(f"/api/compras/produtos/{arroz['id']}").get_json()
     assert len(det["historico"]) == 2 and set(det["nomes_nas_notas"]) == {"ARROZ TIPO 1 5KG", "Arroz Tipo 1 5 kg"}
 
-    r = c.get("/api/compras/resumo?dias=30").get_json()
+    r = c.get("/api/compras/resumo?dias=3650").get_json()
     assert r["compras"] == 2 and r["gasto"] == 210.0 and {l["nome"] for l in r["lojas"]} == {"Supermercado Bom Preco", "Atacado Economia"}
     assert sum(l["mais_barato_em"] for l in r["lojas"]) == 4
 

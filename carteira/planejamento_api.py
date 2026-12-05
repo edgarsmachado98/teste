@@ -425,6 +425,135 @@ def registrar(app, ctx):
         conn.commit()
         return jsonify({"ok": True, "removidos": removidos})
 
+    # ---------- salários (receitas fixas de cada pessoa) ----------
+    def cat_salario():
+        row = conn.execute("""SELECT id FROM fin_categorias WHERE tipo = 'receita' AND nome = 'Salário'
+                              ORDER BY ativa DESC, id LIMIT 1""").fetchone()
+        return row["id"] if row else None
+
+    @app.get("/api/plan/salarios")
+    def plan_salarios():
+        """Receitas fixas (repetidas todo mês) de cada membro, com o valor deste mês e o histórico de reajustes."""
+        todos = [p for p in pessoas() if p["visivel"]]
+        cids = [p["id"] for p in todos]
+        if not cids:
+            raise ctx.ErroAcesso("Nenhuma carteira disponível.", 404)
+        hoje_mes = mes_atual()
+        plan.materializar(conn, cids, hoje_mes)
+        cats = categorias()
+        marcas = ",".join("?" * len(cids))
+        recs = db.rows(conn.execute(
+            f"""SELECT * FROM fin_recorrencias WHERE tipo = 'receita' AND carteira_id IN ({marcas})
+                AND (fim IS NULL OR fim >= ?) ORDER BY valor DESC""", [*cids, hoje_mes]))
+        historico = {}
+        if recs:
+            m2 = ",".join("?" * len(recs))
+            for h in db.rows(conn.execute(f"""SELECT * FROM fin_reajustes WHERE recorrencia_id IN ({m2})
+                                               ORDER BY mes DESC, id DESC""", [r["id"] for r in recs])):
+                historico.setdefault(h["recorrencia_id"], []).append(h)
+        out = []
+        for p in todos:
+            rendas = []
+            for r in (x for x in recs if x["carteira_id"] == p["id"]):
+                deste_mes = conn.execute("""SELECT valor FROM fin_lancamentos WHERE recorrencia_id = ?
+                                            AND substr(data, 1, 7) = ?""", (r["id"], hoje_mes)).fetchone()
+                rendas.append({"id": r["id"], "descricao": r["descricao"], "valor": r["valor"],
+                               "valor_bruto": r["valor_bruto"], "dia": r["dia"], "inicio": r["inicio"], "fim": r["fim"],
+                               "categoria": (cats.get(r["categoria_id"]) or {}).get("nome"),
+                               "valor_mes": deste_mes["valor"] if deste_mes else None,
+                               "futura": r["inicio"] > hoje_mes, "historico": historico.get(r["id"], [])[:6]})
+            out.append({"id": p["id"], "nome": p["nome"], "editar": p["editar"], "minha": p["minha"],
+                        "rendas": rendas,
+                        "total": sum(x["valor_mes"] if x["valor_mes"] is not None else x["valor"]
+                                     for x in rendas if not x["futura"])})
+        return jsonify({"mes_atual": hoje_mes, "pessoas": out, "categoria_salario": cat_salario()})
+
+    @app.post("/api/plan/salarios")
+    def plan_criar_salario():
+        """Cadastra um salário (ou outra renda fixa) que se repete todo mês a partir do mês informado."""
+        d = request.get_json(silent=True) or {}
+        cid = cid_escrita(d.get("carteira_id"))
+        try:
+            valor = float(d.get("valor"))
+            bruto = float(d["valor_bruto"]) if d.get("valor_bruto") not in (None, "") else None
+            dia = int(d.get("dia") or 5)
+            inicio = str(d.get("inicio") or mes_atual())[:7]
+            dt.date.fromisoformat(inicio + "-01")
+        except (TypeError, ValueError):
+            return erro("Informe o valor, o dia do pagamento e o mês de início.")
+        if valor <= 0 or not 1 <= dia <= 31 or (bruto is not None and bruto < valor):
+            return erro("Confira os valores: o líquido deve ser positivo e o bruto (se informado) maior ou igual a ele.")
+        descricao = (d.get("descricao") or "Salário").strip()[:120]
+        categoria = d.get("categoria_id") or cat_salario()
+        if conn.execute("""SELECT 1 FROM fin_recorrencias WHERE carteira_id = ? AND tipo = 'receita'
+                           AND lower(descricao) = lower(?) AND (fim IS NULL OR fim >= ?)""",
+                        (cid, descricao, inicio)).fetchone() and not d.get("confirmar_duplicado"):
+            return jsonify({"erro": f"Essa pessoa já tem “{descricao}” todo mês. Use “Reajustar” para mudar o valor.",
+                            "duplicado": True}), 409
+        cur = conn.execute(
+            """INSERT INTO fin_recorrencias (carteira_id, tipo, descricao, categoria_id, valor, valor_bruto, dia,
+               inicio, fim, forma, compartilhado) VALUES (?, 'receita', ?, ?, ?, ?, ?, ?, NULL, NULL, 0)""",
+            (cid, descricao, categoria, valor, bruto, dia, inicio))
+        conn.commit()
+        plan.materializar(conn, [cid], mes_atual())
+        # meses que já passaram: recebidos
+        conn.execute("UPDATE fin_lancamentos SET pago = 1 WHERE recorrencia_id = ? AND data <= ?", (cur.lastrowid, ctx.hoje()))
+        conn.commit()
+        return jsonify({"ok": True, "id": cur.lastrowid}), 201
+
+    @app.post("/api/plan/salarios/<int:rid>/reajuste")
+    def plan_reajustar_salario(rid):
+        """Muda o valor de uma receita fixa a partir de um mês.
+
+        todo_mes=True: o novo valor vale do mês informado em diante (o mês e os seguintes já lançados são
+        corrigidos e a previsão dos próximos meses passa a usar o valor novo); os meses anteriores não mudam.
+        todo_mes=False: muda só aquele mês; os seguintes continuam com o valor de antes.
+        """
+        r = conn.execute("SELECT * FROM fin_recorrencias WHERE id = ? AND tipo = 'receita'", (rid,)).fetchone()
+        if r is None:
+            return erro("Receita fixa não encontrada.", 404)
+        exigir_edicao(r["carteira_id"])
+        d = request.get_json(silent=True) or {}
+        try:
+            valor = float(d.get("valor"))
+            bruto = float(d["valor_bruto"]) if d.get("valor_bruto") not in (None, "") else None
+            mes = str(d.get("mes") or mes_atual())[:7]
+            dt.date.fromisoformat(mes + "-01")
+        except (TypeError, ValueError):
+            return erro("Informe o novo valor e o mês.")
+        if valor <= 0 or (bruto is not None and bruto < valor):
+            return erro("Confira os valores: o líquido deve ser positivo e o bruto (se informado) maior ou igual a ele.")
+        if mes < r["inicio"] or (r["fim"] and mes > r["fim"]):
+            return erro("Esse mês está fora do período desta receita.")
+        if mes > plan.somar_meses(mes_atual(), 24):
+            return erro("Escolha um mês dentro dos próximos dois anos.")
+        todo_mes = d.get("todo_mes", True) not in (False, "false", 0, "0")
+        anterior = conn.execute("""SELECT valor FROM fin_lancamentos WHERE recorrencia_id = ? AND substr(data, 1, 7) = ?""",
+                                (rid, mes)).fetchone()
+        valor_anterior = anterior["valor"] if anterior else r["valor"]
+        if todo_mes:
+            # os meses antes do reajuste ficam lançados com o valor antigo; daí em diante, o valor novo
+            plan.materializar(conn, [r["carteira_id"]], plan.somar_meses(mes, -1))
+            conn.execute("UPDATE fin_recorrencias SET valor = ?, valor_bruto = ? WHERE id = ?", (valor, bruto, rid))
+            n = conn.execute("""UPDATE fin_lancamentos SET valor = ?, valor_bruto = ?
+                                WHERE recorrencia_id = ? AND substr(data, 1, 7) >= ?""", (valor, bruto, rid, mes)).rowcount
+        else:
+            plan.materializar(conn, [r["carteira_id"]], mes)
+            n = conn.execute("""UPDATE fin_lancamentos SET valor = ?, valor_bruto = ?
+                                WHERE recorrencia_id = ? AND substr(data, 1, 7) = ?""", (valor, bruto, rid, mes)).rowcount
+            if not n:  # o mês tinha sido excluído: lança de novo só ele
+                conn.execute(
+                    """INSERT INTO fin_lancamentos (carteira_id, tipo, data, descricao, categoria_id, valor, valor_bruto,
+                       forma, pago, recorrencia_id, compartilhado) VALUES (?, 'receita', ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                    (r["carteira_id"], plan.data_no_mes(mes, r["dia"]), r["descricao"], r["categoria_id"], valor, bruto,
+                     r["forma"], 1 if plan.data_no_mes(mes, r["dia"]) <= ctx.hoje() else 0, rid))
+                n = 1
+        conn.execute("""INSERT INTO fin_reajustes (recorrencia_id, mes, valor_anterior, valor, so_no_mes, criado_em)
+                        VALUES (?, ?, ?, ?, ?, ?)""",
+                     (rid, mes, valor_anterior, valor, 0 if todo_mes else 1, dt.datetime.now().isoformat(timespec="minutes")))
+        conn.commit()
+        return jsonify({"ok": True, "meses_atualizados": n, "todo_mes": todo_mes})
+
     @app.delete("/api/plan/recorrencias/<int:rid>")
     def plan_encerrar_recorrencia(rid):
         """Encerra uma conta/receita recorrente: os meses já lançados ficam; os próximos deixam de existir."""

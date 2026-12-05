@@ -1339,3 +1339,45 @@ body.escaneando { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .folha-ativo { animation: none; } }
 .folha-ativo .fa-dado .pos, .folha-ativo .fa-lista .pos { color: var(--pos); }
 .folha-ativo .fa-dado .neg { color: var(--neg); }
+
+/* ---------- Salários ---------- */
+.sal-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.sal-topo .dica { margin: 0; max-width: 640px; }
+.sal-total { text-align: right; }
+.sal-total span { display: block; font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+.sal-total strong { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+.sal-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.sal-pessoa header { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--borda); }
+.sal-pessoa header > div { flex: 1; min-width: 0; }
+.sal-pessoa h3 { margin: 0; font-size: 1rem; }
+.sal-pessoa header small { color: var(--suave); font-size: .8rem; }
+.sal-avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: color-mix(in srgb, var(--primaria) 14%, var(--painel)); color: var(--primaria); font-weight: 650; font-size: .9rem; }
+.sal-soma { text-align: right; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.sal-soma small { display: block; font-size: .72rem; font-weight: 400; color: var(--suave); }
+.sal-lista { list-style: none; margin: 0 0 12px; padding: 0; }
+.sal-item { padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.sal-item:last-child { border-bottom: 0; }
+.sal-linha { display: flex; justify-content: space-between; gap: 12px; }
+.sal-linha small { display: block; color: var(--suave); font-size: .78rem; margin-top: 2px; }
+.sal-valor { text-align: right; white-space: nowrap; }
+.sal-valor strong { color: var(--pos); font-variant-numeric: tabular-nums; }
+.sal-hist { list-style: none; margin: 8px 0 0; padding: 6px 10px; background: var(--painel-2); border-radius: 8px; font-size: .78rem; color: var(--texto-2); }
+.sal-hist li { padding: 2px 0; }
+.sal-hist em { font-style: normal; color: var(--suave); }
+.sal-item > .link { margin-top: 6px; font-size: .84rem; padding: 0; }
+.sal-vazio { color: var(--suave); font-size: .88rem; margin: 14px 0; }
+#form-salario .sal-campos { display: grid; gap: 12px; margin-bottom: 16px; }
+#form-salario .sal-campos label { display: grid; gap: 4px; font-size: .86rem; color: var(--texto-2); }
+#form-salario .form-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#form-salario:not(.modo-novo) .so-novo { display: none !important; }
+#form-salario.modo-novo .so-novo { display: grid; }
+#form-salario.modo-novo .so-reajuste, #form-salario.modo-novo .sal-previa { display: none !important; }
+.sal-previa { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--painel-2); font-size: .84rem; color: var(--texto-2); line-height: 1.45; }
+.sal-previa:empty { display: none; }
+@media (max-width: 760px) {
+  .sal-topo { flex-direction: column; align-items: stretch; }
+  .sal-total { text-align: left; }
+  .sal-grade { grid-template-columns: 1fr; }
+  #form-salario .form-linha { grid-template-columns: 1fr; }
+}
