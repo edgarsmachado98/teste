@@ -353,6 +353,44 @@ export default function ConfiguracoesPage() {
               </div>
             </div>
           </form>
+
+          {/* Careers page link */}
+          {org?.slug && (
+            <div className="card p-8 mt-6">
+              <h2 className="text-lg font-bold text-gray-900 mb-2">
+                Pagina de Carreiras
+              </h2>
+              <p className="text-sm text-gray-500 mb-4">
+                Compartilhe este link para candidatos verem suas vagas abertas e se candidatarem.
+              </p>
+              <div className="flex items-center gap-3">
+                <div className="flex-1 bg-surface-50 border border-surface-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 font-mono">
+                  {typeof window !== 'undefined' ? window.location.origin : ''}/carreiras/{org.slug}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/carreiras/${org.slug}`;
+                    navigator.clipboard.writeText(url);
+                    setSuccess('Link copiado!');
+                    setTimeout(() => setSuccess(''), 2000);
+                  }}
+                  className="btn-primary whitespace-nowrap"
+                >
+                  Copiar link
+                </button>
+                <a
+                  href={`/carreiras/${org.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary whitespace-nowrap"
+                >
+                  <Eye size={16} />
+                  Visualizar
+                </a>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
