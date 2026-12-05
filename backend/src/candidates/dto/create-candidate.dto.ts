@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsUrl,
   IsEnum,
+  IsBoolean,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CandidateSource } from '@prisma/client';
@@ -26,10 +27,20 @@ export class CreateCandidateDto {
   @IsString()
   phone?: string;
 
+  @ApiPropertyOptional({ example: '(11) 99999-0000' })
+  @IsOptional()
+  @IsString()
+  whatsapp?: string;
+
   @ApiPropertyOptional({ example: 'https://linkedin.com/in/maria-oliveira' })
   @IsOptional()
   @IsUrl()
   linkedinUrl?: string;
+
+  @ApiPropertyOptional({ example: 'https://portfolio.com' })
+  @IsOptional()
+  @IsString()
+  portfolioUrl?: string;
 
   @ApiPropertyOptional({ example: 'Sao Paulo' })
   @IsOptional()
@@ -68,4 +79,83 @@ export class CreateCandidateDto {
   @IsOptional()
   @IsEnum(CandidateSource)
   source?: CandidateSource;
+
+  @ApiPropertyOptional({ example: 12000 })
+  @IsOptional()
+  @IsNumber()
+  salaryExpectation?: number;
+
+  @ApiPropertyOptional({ example: 'imediata' })
+  @IsOptional()
+  @IsString()
+  availabilityDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  languages?: any;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  isPCD?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pcdDescription?: string;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  hasOwnVehicle?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  driverLicense?: string;
+
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  availableForTravel?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  referralName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  referralContact?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  birthDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cpf?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  gender?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  zipCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  coverLetter?: string;
 }

@@ -10,6 +10,7 @@ import { PipelineModule } from './pipeline/pipeline.module';
 import { MailModule } from './mail/mail.module';
 import { EmailIntakeModule } from './email-intake/email-intake.module';
 import { PreRegistrationModule } from './pre-registration/pre-registration.module';
+import { ScreeningModule } from './screening/screening.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { PreRegistrationModule } from './pre-registration/pre-registration.modul
     MailModule,
     EmailIntakeModule,
     PreRegistrationModule,
+    ScreeningModule,
   ],
 })
 export class AppModule {}

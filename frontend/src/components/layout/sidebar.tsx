@@ -11,6 +11,7 @@ import {
   Settings,
   LogOut,
   ChevronRight,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -58,6 +59,14 @@ const mainNav: NavItem[] = [
       { href: '/dashboard/candidatos', label: 'Todos' },
       { href: '/dashboard/candidatos/banco', label: 'Banco de Talentos' },
       { href: '/dashboard/candidatos/novo', label: 'Novo Candidato' },
+    ],
+  },
+  {
+    href: '/dashboard/triagem',
+    label: 'Triagem',
+    icon: SlidersHorizontal,
+    children: [
+      { href: '/dashboard/triagem', label: 'Ranking de Candidatos' },
     ],
   },
   {
