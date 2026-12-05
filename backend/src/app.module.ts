@@ -14,6 +14,7 @@ import { ScreeningModule } from './screening/screening.module';
 import { InterviewsModule } from './interviews/interviews.module';
 import { EvaluationsModule } from './evaluations/evaluations.module';
 import { OffersModule } from './offers/offers.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { OffersModule } from './offers/offers.module';
     InterviewsModule,
     EvaluationsModule,
     OffersModule,
+    ReportsModule,
   ],
 })
 export class AppModule {}
