@@ -41,7 +41,8 @@
     const atual = r.valor_mes ?? r.valor;
     const diferente = Math.abs(atual - r.valor) > 0.004;
     const programado = r.historico.find(h => !h.so_no_mes && h.mes > dados.mes_atual);
-    const hist = r.historico.slice(0, 3).map(h => `<li>${nomeMes(h.mes, true)}: ${brl.format(h.valor_anterior)} → <b>${brl.format(h.valor)}</b>${h.so_no_mes ? " <em>só nesse mês</em>" : ""}</li>`).join("");
+    const hist = r.historico.slice(0, 3).map((h, i) => `<li><span>${nomeMes(h.mes, true)}: ${brl.format(h.valor_anterior)} → <b>${brl.format(h.valor)}</b>${h.so_no_mes ? " <em>só nesse mês</em>" : ""}</span>${i === 0 && p.editar
+      ? `<button type="button" class="link acao" data-sal-desfazer="${h.id}" title="Volta os meses afetados ao valor anterior">desfazer</button>` : ""}</li>`).join("");
     return `<li class="sal-item">
       <div class="sal-linha">
         <div><strong>${esc(r.descricao)}</strong>
@@ -50,7 +51,12 @@
           ? `<small>${brl.format(r.valor)} ${programado ? `a partir de ${nomeMes(programado.mes, true)}` : "nos próximos meses"}</small>` : ""}</div>
       </div>
       ${hist ? `<ul class="sal-hist">${hist}</ul>` : ""}
-      ${p.editar ? `<button type="button" class="link acao" data-sal-reajustar="${r.id}">Reajustar</button>` : ""}
+      ${p.editar ? `<div class="sal-acoes">
+        <button type="button" class="link acao" data-sal-reajustar="${r.id}">Reajustar</button>
+        <button type="button" class="link" data-sal-editar="${r.id}">Editar</button>
+        <button type="button" class="link" data-sal-encerrar="${r.id}">Encerrar</button>
+        <button type="button" class="link perigo" data-sal-excluir="${r.id}">Excluir</button>
+      </div>` : ""}
     </li>`;
   }
 
@@ -117,10 +123,77 @@
     finally { $("#sal-salvar").disabled = false; }
   });
 
+  // ---- editar, encerrar, excluir e desfazer reajuste ----
+  const dlgA = $("#dlg-sal-acao"), formA = $("#form-sal-acao");
+  document.body.appendChild(dlgA);
+  let acaoAtual = null;
+
+  function acao(tipo, renda, pessoa) {
+    acaoAtual = { tipo, renda };
+    formA.reset();
+    formA.dataset.tipo = tipo;
+    const primeiro = pessoa.nome.split(" ")[0];
+    const titulos = { editar: `Editar · ${renda.descricao}`, encerrar: `Encerrar · ${renda.descricao}`,
+      excluir: `Excluir · ${renda.descricao}` };
+    $("#sal-acao-titulo").textContent = titulos[tipo];
+    const n = renda.meses_lancados;
+    $("#sal-acao-texto").innerHTML = {
+      editar: `Corrige o nome e o dia do pagamento. O nome muda em todos os meses; o dia, a partir de ${nomeMes(dados.mes_atual)}. Para mudar o valor, use Reajustar.`,
+      encerrar: `${esc(primeiro)} deixou de receber? Os meses até o escolhido ficam como estão (entram na renda); depois dele, ` +
+        `o salário sai de Receitas e despesas e da previsão.`,
+      excluir: `Apaga <b>${esc(renda.descricao)}</b> de ${esc(primeiro)} e ${n ? `os <b>${n} ${n === 1 ? "mês já lançado" : "meses já lançados"}</b>` : "a previsão"}, ` +
+        `inclusive os já recebidos. Use quando foi cadastrado por engano ou em dobro. Se ${esc(primeiro)} só deixou de receber, use <b>Encerrar</b>.`,
+    }[tipo];
+    formA.descricao.value = renda.descricao;
+    formA.dia.value = renda.dia;
+    formA.ultimo.value = dados.mes_atual;
+    formA.ultimo.min = renda.inicio;
+    const btn = $("#sal-acao-ok");
+    btn.textContent = { editar: "Salvar", encerrar: "Encerrar", excluir: "Excluir de vez" }[tipo];
+    btn.classList.toggle("perigo", tipo === "excluir");
+    dlgA.showModal();
+  }
+
+  formA.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const { tipo, renda } = acaoAtual;
+    $("#sal-acao-ok").disabled = true;
+    try {
+      if (tipo === "editar") {
+        await api(`/api/plan/salarios/${renda.id}`, { method: "PUT", body: { descricao: formA.descricao.value, dia: formA.dia.value } });
+        toast("Salário atualizado.");
+      } else if (tipo === "encerrar") {
+        await api(`/api/plan/recorrencias/${renda.id}?ultimo=${formA.ultimo.value}`, { method: "DELETE" });
+        toast(`Encerrado: ${renda.descricao} conta até ${nomeMes(formA.ultimo.value)}.`);
+      } else {
+        const r = await api(`/api/plan/recorrencias/${renda.id}?tudo=1`, { method: "DELETE" });
+        toast(`${renda.descricao} excluído${r.removidos ? ` (${r.removidos} ${r.removidos === 1 ? "mês" : "meses"})` : ""}.`);
+      }
+      dlgA.close();
+      carregar();
+    } catch (e) { toast(e.message, true); }
+    finally { $("#sal-acao-ok").disabled = false; }
+  });
+  dlgA.addEventListener("click", ev => { if (ev.target.closest("[data-fechar-acao]") || ev.target === dlgA) dlgA.close(); });
+
   dlg.addEventListener("click", ev => { if (ev.target.closest("[data-fechar-salario]") || ev.target === dlg) dlg.close(); });
   $("#sal-pessoas").addEventListener("click", ev => {
     const novo = ev.target.closest("[data-sal-novo]"), aj = ev.target.closest("[data-sal-reajustar]");
     if (novo) abrir("novo", dados.pessoas.find(p => String(p.id) === novo.dataset.salNovo));
+    const outra = ev.target.closest("[data-sal-editar],[data-sal-encerrar],[data-sal-excluir]");
+    if (outra) {
+      const id = outra.dataset.salEditar || outra.dataset.salEncerrar || outra.dataset.salExcluir;
+      const p = dados.pessoas.find(x => x.rendas.some(r => String(r.id) === id));
+      const tipo = outra.dataset.salEditar ? "editar" : outra.dataset.salEncerrar ? "encerrar" : "excluir";
+      return acao(tipo, p.rendas.find(r => String(r.id) === id), p);
+    }
+    const desf = ev.target.closest("[data-sal-desfazer]");
+    if (desf) {
+      if (!confirm("Desfazer este reajuste? Os meses afetados voltam ao valor anterior.")) return;
+      api(`/api/plan/salarios/reajustes/${desf.dataset.salDesfazer}`, { method: "DELETE" })
+        .then(() => { toast("Reajuste desfeito."); carregar(); }).catch(e => toast(e.message, true));
+      return;
+    }
     if (aj) {
       const p = dados.pessoas.find(x => x.rendas.some(r => String(r.id) === aj.dataset.salReajustar));
       abrir("reajuste", p, p.rendas.find(r => String(r.id) === aj.dataset.salReajustar));

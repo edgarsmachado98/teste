@@ -301,6 +301,21 @@
         </div>
       </form>
     </dialog>
+    <dialog id="dlg-sal-acao" class="dialogo">
+      <form id="form-sal-acao" method="dialog" autocomplete="off">
+        <h3 id="sal-acao-titulo"></h3>
+        <p id="sal-acao-texto"></p>
+        <div class="sal-campos">
+          <label class="so-editar">Descrição <input name="descricao" maxlength="120"></label>
+          <label class="so-editar">Dia do pagamento <input type="number" name="dia" min="1" max="31"></label>
+          <label class="so-encerrar">Último mês que recebe <input type="month" name="ultimo"></label>
+        </div>
+        <div class="dialogo-acoes">
+          <button type="button" class="secundario" data-fechar-acao>Cancelar</button>
+          <button type="submit" class="btn" id="sal-acao-ok">Salvar</button>
+        </div>
+      </form>
+    </dialog>
   </section>
 
   <section id="tab-plan-orcamento" class="tab">

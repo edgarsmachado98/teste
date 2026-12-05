@@ -461,7 +461,9 @@ def registrar(app, ctx):
                                "valor_bruto": r["valor_bruto"], "dia": r["dia"], "inicio": r["inicio"], "fim": r["fim"],
                                "categoria": (cats.get(r["categoria_id"]) or {}).get("nome"),
                                "valor_mes": deste_mes["valor"] if deste_mes else None,
-                               "futura": r["inicio"] > hoje_mes, "historico": historico.get(r["id"], [])[:6]})
+                               "futura": r["inicio"] > hoje_mes, "historico": historico.get(r["id"], [])[:6],
+                               "meses_lancados": conn.execute("SELECT COUNT(*) FROM fin_lancamentos WHERE recorrencia_id = ?",
+                                                              (r["id"],)).fetchone()[0]})
             out.append({"id": p["id"], "nome": p["nome"], "editar": p["editar"], "minha": p["minha"],
                         "rendas": rendas,
                         "total": sum(x["valor_mes"] if x["valor_mes"] is not None else x["valor"]
@@ -516,7 +518,9 @@ def registrar(app, ctx):
         d = request.get_json(silent=True) or {}
         try:
             valor = float(d.get("valor"))
-            bruto = float(d["valor_bruto"]) if d.get("valor_bruto") not in (None, "") else None
+            # sem o campo: mantém o bruto atual; campo vazio: apaga
+            bruto = r["valor_bruto"] if "valor_bruto" not in d else \
+                float(d["valor_bruto"]) if d["valor_bruto"] not in (None, "") else None
             mes = str(d.get("mes") or mes_atual())[:7]
             dt.date.fromisoformat(mes + "-01")
         except (TypeError, ValueError):
@@ -554,6 +558,53 @@ def registrar(app, ctx):
         conn.commit()
         return jsonify({"ok": True, "meses_atualizados": n, "todo_mes": todo_mes})
 
+    @app.put("/api/plan/salarios/<int:rid>")
+    def plan_editar_salario(rid):
+        """Corrige o nome e o dia do pagamento (o valor muda pelo reajuste, que guarda o histórico)."""
+        r = conn.execute("SELECT * FROM fin_recorrencias WHERE id = ? AND tipo = 'receita'", (rid,)).fetchone()
+        if r is None:
+            return erro("Receita fixa não encontrada.", 404)
+        exigir_edicao(r["carteira_id"])
+        d = request.get_json(silent=True) or {}
+        descricao = (d.get("descricao") or "").strip()[:120] or r["descricao"]
+        try:
+            dia = int(d.get("dia") or r["dia"])
+        except (TypeError, ValueError):
+            return erro("Dia inválido.")
+        if not 1 <= dia <= 31:
+            return erro("O dia do pagamento vai de 1 a 31.")
+        conn.execute("UPDATE fin_recorrencias SET descricao = ?, dia = ? WHERE id = ?", (descricao, dia, rid))
+        # o nome muda em todos os meses; o dia, do mês atual em diante
+        conn.execute("UPDATE fin_lancamentos SET descricao = ? WHERE recorrencia_id = ?", (descricao, rid))
+        for l in conn.execute("""SELECT id, data FROM fin_lancamentos WHERE recorrencia_id = ? AND substr(data, 1, 7) >= ?""",
+                              (rid, mes_atual())).fetchall():
+            conn.execute("UPDATE fin_lancamentos SET data = ? WHERE id = ?", (plan.data_no_mes(l["data"][:7], dia), l["id"]))
+        conn.commit()
+        return jsonify({"ok": True})
+
+    @app.delete("/api/plan/salarios/reajustes/<int:hid>")
+    def plan_desfazer_reajuste(hid):
+        """Desfaz o último reajuste de uma receita fixa: os meses afetados voltam ao valor anterior."""
+        h = conn.execute("SELECT * FROM fin_reajustes WHERE id = ?", (hid,)).fetchone()
+        if h is None:
+            return erro("Reajuste não encontrado.", 404)
+        r = conn.execute("SELECT * FROM fin_recorrencias WHERE id = ?", (h["recorrencia_id"],)).fetchone()
+        exigir_edicao(r["carteira_id"])
+        ultimo = conn.execute("SELECT id FROM fin_reajustes WHERE recorrencia_id = ? ORDER BY id DESC LIMIT 1",
+                              (r["id"],)).fetchone()
+        if ultimo["id"] != hid:
+            return erro("Só o reajuste mais recente pode ser desfeito.")
+        if h["so_no_mes"]:
+            conn.execute("""UPDATE fin_lancamentos SET valor = ? WHERE recorrencia_id = ? AND substr(data, 1, 7) = ?""",
+                         (h["valor_anterior"], r["id"], h["mes"]))
+        else:
+            conn.execute("UPDATE fin_recorrencias SET valor = ? WHERE id = ?", (h["valor_anterior"], r["id"]))
+            conn.execute("""UPDATE fin_lancamentos SET valor = ? WHERE recorrencia_id = ? AND substr(data, 1, 7) >= ?""",
+                         (h["valor_anterior"], r["id"], h["mes"]))
+        conn.execute("DELETE FROM fin_reajustes WHERE id = ?", (hid,))
+        conn.commit()
+        return jsonify({"ok": True})
+
     @app.delete("/api/plan/recorrencias/<int:rid>")
     def plan_encerrar_recorrencia(rid):
         """Encerra uma conta/receita recorrente: os meses já lançados ficam; os próximos deixam de existir."""
@@ -563,10 +614,20 @@ def registrar(app, ctx):
         exigir_edicao(r["carteira_id"])
         if request.args.get("tudo"):  # lançada por engano: some com todos os meses, inclusive os já lançados
             n = conn.execute("DELETE FROM fin_lancamentos WHERE recorrencia_id = ?", (rid,)).rowcount
+            conn.execute("DELETE FROM fin_reajustes WHERE recorrencia_id = ?", (rid,))
             conn.execute("DELETE FROM fin_recorrencias WHERE id = ?", (rid,))
             conn.commit()
             return jsonify({"ok": True, "removidos": n})
         fim = mes_atual()
+        if request.args.get("ultimo"):  # último mês que ainda conta (ex.: saiu do emprego em março)
+            fim = request.args["ultimo"][:7]
+            try:
+                dt.date.fromisoformat(fim + "-01")
+            except ValueError:
+                return erro("Mês inválido.")
+            if fim < r["inicio"]:
+                return erro("O último mês é anterior ao início desta receita. Para apagar tudo, use Excluir.")
+            plan.materializar(conn, [r["carteira_id"]], min(fim, mes_atual()))
         conn.execute("DELETE FROM fin_lancamentos WHERE recorrencia_id = ? AND substr(data, 1, 7) > ?", (rid, fim))
         if r["inicio"] > fim:
             conn.execute("DELETE FROM fin_recorrencias WHERE id = ?", (rid,))
