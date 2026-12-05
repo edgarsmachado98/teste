@@ -13,6 +13,7 @@ import {
   ChevronRight,
   SlidersHorizontal,
   Calendar,
+  ClipboardCheck,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -76,6 +77,14 @@ const mainNav: NavItem[] = [
     icon: Calendar,
     children: [
       { href: '/dashboard/entrevistas', label: 'Agenda' },
+    ],
+  },
+  {
+    href: '/dashboard/pareceres',
+    label: 'Pareceres',
+    icon: ClipboardCheck,
+    children: [
+      { href: '/dashboard/pareceres', label: 'Avaliacoes por Etapa' },
     ],
   },
   {

@@ -38,6 +38,7 @@ model Organization {
   pipelineStages   PipelineStage[]
   preRegistrations PreRegistration[]
   interviews       Interview[]
+  evaluations      Evaluation[]
 
   @@map("organizations")
 }
@@ -67,6 +68,7 @@ model User {
 
   stageMovements StageHistory[] @relation("MovedBy")
   interviews     Interview[]    @relation("Interviewer")
+  evaluations    Evaluation[]   @relation("Evaluator")
 
   @@unique([email, organizationId])
   @@map("users")
@@ -200,8 +202,9 @@ model CandidateJob {
   appliedAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  history    StageHistory[]
-  interviews Interview[]
+  history     StageHistory[]
+  interviews  Interview[]
+  evaluations Evaluation[]
 
   @@unique([candidateId, jobId])
   @@index([jobId, stageId])
@@ -224,8 +227,9 @@ model PipelineStage {
   organizationId String
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  candidates CandidateJob[]
-  historyTo  StageHistory[] @relation("ToStage")
+  candidates  CandidateJob[]
+  historyTo   StageHistory[] @relation("ToStage")
+  evaluations Evaluation[]
 
   @@index([organizationId, jobId, order])
   @@map("pipeline_stages")
@@ -273,9 +277,46 @@ model Interview {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
+  evaluations Evaluation[]
+
   @@index([organizationId, scheduledAt])
   @@index([candidateJobId])
   @@map("interviews")
+}
+
+// ==========================================
+// PARECERES (Avaliacoes por Fase)
+// ==========================================
+
+enum EvaluationResult {
+  APPROVED
+  REJECTED
+  ON_HOLD
+  PENDING
+}
+
+model Evaluation {
+  id              String           @id @default(uuid())
+  candidateJobId  String
+  candidateJob    CandidateJob     @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+  stageId         String
+  stage           PipelineStage    @relation(fields: [stageId], references: [id])
+  evaluatorId     String
+  evaluator       User             @relation("Evaluator", fields: [evaluatorId], references: [id])
+  interviewId     String?
+  interview       Interview?       @relation(fields: [interviewId], references: [id])
+  result          EvaluationResult @default(PENDING)
+  rating          Int?             // 1-5
+  feedback        String?
+  criteria        Json?            // {"comunicacao": 4, "tecnico": 5, "cultura": 3}
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([candidateJobId, stageId])
+  @@index([organizationId])
+  @@map("evaluations")
 }
 
 model StageHistory {

@@ -12,6 +12,7 @@ import { EmailIntakeModule } from './email-intake/email-intake.module';
 import { PreRegistrationModule } from './pre-registration/pre-registration.module';
 import { ScreeningModule } from './screening/screening.module';
 import { InterviewsModule } from './interviews/interviews.module';
+import { EvaluationsModule } from './evaluations/evaluations.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { InterviewsModule } from './interviews/interviews.module';
     PreRegistrationModule,
     ScreeningModule,
     InterviewsModule,
+    EvaluationsModule,
   ],
 })
 export class AppModule {}
