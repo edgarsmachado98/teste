@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Calendar,
   ClipboardCheck,
+  FileText,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -85,6 +86,14 @@ const mainNav: NavItem[] = [
     icon: ClipboardCheck,
     children: [
       { href: '/dashboard/pareceres', label: 'Avaliacoes por Etapa' },
+    ],
+  },
+  {
+    href: '/dashboard/ofertas',
+    label: 'Ofertas',
+    icon: FileText,
+    children: [
+      { href: '/dashboard/ofertas', label: 'Propostas' },
     ],
   },
   {

@@ -39,6 +39,7 @@ model Organization {
   preRegistrations PreRegistration[]
   interviews       Interview[]
   evaluations      Evaluation[]
+  offers           Offer[]
 
   @@map("organizations")
 }
@@ -69,6 +70,8 @@ model User {
   stageMovements StageHistory[] @relation("MovedBy")
   interviews     Interview[]    @relation("Interviewer")
   evaluations    Evaluation[]   @relation("Evaluator")
+  offersCreated  Offer[]        @relation("OfferCreator")
+  offersApproved Offer[]        @relation("OfferApprover")
 
   @@unique([email, organizationId])
   @@map("users")
@@ -205,6 +208,7 @@ model CandidateJob {
   history     StageHistory[]
   interviews  Interview[]
   evaluations Evaluation[]
+  offers      Offer[]
 
   @@unique([candidateId, jobId])
   @@index([jobId, stageId])
@@ -317,6 +321,56 @@ model Evaluation {
   @@index([candidateJobId, stageId])
   @@index([organizationId])
   @@map("evaluations")
+}
+
+// ==========================================
+// OFERTAS (Propostas de Contratacao)
+// ==========================================
+
+enum OfferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  WITHDRAWN
+}
+
+model Offer {
+  id              String       @id @default(uuid())
+  candidateJobId  String
+  candidateJob    CandidateJob @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+  status          OfferStatus  @default(DRAFT)
+  salary          Float
+  currency        String       @default("BRL")
+  contractType    ContractType @default(CLT)
+  benefits        String?
+  startDate       DateTime?
+  expiresAt       DateTime?
+  workSchedule    String?
+  workShift       String?
+  workMode        String?
+  department      String?
+  position        String?
+  notes           String?
+  rejectionReason String?
+  createdById     String
+  createdBy       User         @relation("OfferCreator", fields: [createdById], references: [id])
+  approvedById    String?
+  approvedBy      User?        @relation("OfferApprover", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  sentAt          DateTime?
+  respondedAt     DateTime?
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([organizationId, status])
+  @@index([candidateJobId])
+  @@map("offers")
 }
 
 model StageHistory {

@@ -13,6 +13,7 @@ import { PreRegistrationModule } from './pre-registration/pre-registration.modul
 import { ScreeningModule } from './screening/screening.module';
 import { InterviewsModule } from './interviews/interviews.module';
 import { EvaluationsModule } from './evaluations/evaluations.module';
+import { OffersModule } from './offers/offers.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { EvaluationsModule } from './evaluations/evaluations.module';
     ScreeningModule,
     InterviewsModule,
     EvaluationsModule,
+    OffersModule,
   ],
 })
 export class AppModule {}
