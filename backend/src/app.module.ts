@@ -11,6 +11,7 @@ import { MailModule } from './mail/mail.module';
 import { EmailIntakeModule } from './email-intake/email-intake.module';
 import { PreRegistrationModule } from './pre-registration/pre-registration.module';
 import { ScreeningModule } from './screening/screening.module';
+import { InterviewsModule } from './interviews/interviews.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ScreeningModule } from './screening/screening.module';
     EmailIntakeModule,
     PreRegistrationModule,
     ScreeningModule,
+    InterviewsModule,
   ],
 })
 export class AppModule {}

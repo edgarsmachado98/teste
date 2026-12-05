@@ -21,24 +21,37 @@ export class PipelineService {
       throw new NotFoundException('Vaga nao encontrada');
     }
 
-    return this.prisma.pipelineStage.findMany({
+    const candidateInclude = {
+      include: {
+        candidate: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            linkedinUrl: true,
+            skills: true,
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' as const },
+    };
+
+    const jobStages = await this.prisma.pipelineStage.findMany({
       where: { jobId, organizationId },
+      orderBy: { order: 'asc' },
+      include: { candidates: candidateInclude },
+    });
+
+    if (jobStages.length > 0) return jobStages;
+
+    return this.prisma.pipelineStage.findMany({
+      where: { organizationId, isDefault: true, jobId: null },
       orderBy: { order: 'asc' },
       include: {
         candidates: {
-          include: {
-            candidate: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                phone: true,
-                linkedinUrl: true,
-                skills: true,
-              },
-            },
-          },
-          orderBy: { updatedAt: 'desc' },
+          ...candidateInclude,
+          where: { jobId },
         },
       },
     });

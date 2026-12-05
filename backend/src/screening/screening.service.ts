@@ -401,13 +401,17 @@ export class ScreeningService {
       return { message: 'Candidato ja esta no pipeline desta vaga', candidateJob: existing };
     }
 
-    const firstStage = await this.prisma.pipelineStage.findFirst({
-      where: {
-        organizationId,
-        OR: [{ jobId }, { jobId: null, isDefault: true }],
-      },
-      orderBy: [{ jobId: 'desc' }, { order: 'asc' }],
+    let firstStage = await this.prisma.pipelineStage.findFirst({
+      where: { organizationId, jobId },
+      orderBy: { order: 'asc' },
     });
+
+    if (!firstStage) {
+      firstStage = await this.prisma.pipelineStage.findFirst({
+        where: { organizationId, jobId: null, isDefault: true },
+        orderBy: { order: 'asc' },
+      });
+    }
 
     if (!firstStage) {
       throw new NotFoundException('Nenhuma etapa de pipeline encontrada');

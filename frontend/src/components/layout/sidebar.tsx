@@ -12,6 +12,7 @@ import {
   LogOut,
   ChevronRight,
   SlidersHorizontal,
+  Calendar,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -67,6 +68,14 @@ const mainNav: NavItem[] = [
     icon: SlidersHorizontal,
     children: [
       { href: '/dashboard/triagem', label: 'Ranking de Candidatos' },
+    ],
+  },
+  {
+    href: '/dashboard/entrevistas',
+    label: 'Entrevistas',
+    icon: Calendar,
+    children: [
+      { href: '/dashboard/entrevistas', label: 'Agenda' },
     ],
   },
   {

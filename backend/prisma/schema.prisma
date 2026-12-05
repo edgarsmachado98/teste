@@ -37,6 +37,7 @@ model Organization {
   candidates       Candidate[]
   pipelineStages   PipelineStage[]
   preRegistrations PreRegistration[]
+  interviews       Interview[]
 
   @@map("organizations")
 }
@@ -65,6 +66,7 @@ model User {
   updatedAt      DateTime     @updatedAt
 
   stageMovements StageHistory[] @relation("MovedBy")
+  interviews     Interview[]    @relation("Interviewer")
 
   @@unique([email, organizationId])
   @@map("users")
@@ -198,7 +200,8 @@ model CandidateJob {
   appliedAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  history StageHistory[]
+  history    StageHistory[]
+  interviews Interview[]
 
   @@unique([candidateId, jobId])
   @@index([jobId, stageId])
@@ -226,6 +229,53 @@ model PipelineStage {
 
   @@index([organizationId, jobId, order])
   @@map("pipeline_stages")
+}
+
+// ==========================================
+// ENTREVISTAS
+// ==========================================
+
+enum InterviewType {
+  PHONE
+  VIDEO
+  IN_PERSON
+  TECHNICAL
+  GROUP
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Interview {
+  id              String          @id @default(uuid())
+  candidateJobId  String
+  candidateJob    CandidateJob    @relation(fields: [candidateJobId], references: [id], onDelete: Cascade)
+  type            InterviewType   @default(VIDEO)
+  status          InterviewStatus @default(SCHEDULED)
+  scheduledAt     DateTime
+  duration        Int             @default(60) // minutes
+  location        String?         // address or meeting link
+  meetingLink     String?
+  interviewerName String?
+  interviewerId   String?
+  interviewer     User?           @relation("Interviewer", fields: [interviewerId], references: [id])
+  notes           String?
+  feedback        String?
+  rating          Int?            // 1-5
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([organizationId, scheduledAt])
+  @@index([candidateJobId])
+  @@map("interviews")
 }
 
 model StageHistory {
