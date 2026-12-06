@@ -229,6 +229,12 @@ def registrar(app, ctx):
             out.append(p)
         return out
 
+    def dicas_dia(ids, nomes):
+        """{produto_id: melhor dia da semana} para os produtos em `nomes` ({id: nome})."""
+        if not nomes:
+            return {}
+        return cmp.dicas_de_dia(cmp.historico_precos(conn, ids, hoje=ctx.hoje()), nomes)
+
     @app.get("/api/compras/produtos")
     def cmp_produtos():
         loja = request.args.get("loja")
@@ -254,7 +260,9 @@ def registrar(app, ctx):
                 WHERE i.produto_id = ? AND c.carteira_id IN ({marcas(ids)}) ORDER BY c.data, c.id""", [pid, *ids]))
         nomes = sorted({h["descricao"] for h in hist})
         est = (estatisticas_produtos(ids, [pid]) or [None])[0]
-        return jsonify({"produto": dict(p), "historico": hist, "nomes_nas_notas": nomes, "resumo": est})
+        dica = dicas_dia(ids, {pid: p["nome"]}).get(pid)
+        return jsonify({"produto": dict(p), "historico": hist, "nomes_nas_notas": nomes, "resumo": est, "melhor_dia": dica,
+                        "grupo": cmp.grupo_produto(p["nome"])})
 
     @app.put("/api/compras/produtos/<int:pid>")
     def cmp_renomear_produto(pid):
@@ -290,6 +298,10 @@ def registrar(app, ctx):
         precos = cmp.precos_por_loja(conn, ids, [i["produto_id"] for i in itens if i["produto_id"]])
         lojas = {r["id"]: r["nome"] for r in conn.execute("SELECT id, nome FROM cmp_lojas")}
         lista = cmp.montar_lista(itens, precos, lojas, ctx.hoje())
+        dicas = dicas_dia(ids, {i["produto_id"]: i["nome"] for i in itens if i["produto_id"]})
+        for i in lista["itens"]:
+            i["melhor_dia"] = dicas.get(i.get("produto_id"))
+        lista["quando_comprar"] = cmp.melhor_dia_da_lista(itens, dicas)
         # sugestões: o que a casa compra com frequência e não está na lista
         na_lista = {i["produto_id"] for i in itens if i["produto_id"]}
         desde = (dt.date.fromisoformat(ctx.hoje()) - dt.timedelta(days=120)).isoformat()
@@ -324,11 +336,17 @@ def registrar(app, ctx):
             if ja:  # já está na lista: soma a quantidade
                 conn.execute("UPDATE cmp_lista SET qtd = qtd + ? WHERE id = ?", (qtd, ja["id"]))
                 conn.commit()
-                return jsonify({"ok": True, "id": ja["id"], "somado": True})
+                return jsonify({"ok": True, "id": ja["id"], "somado": True, **dica_do_produto(ids, pid)})
         cur = conn.execute("INSERT INTO cmp_lista (carteira_id, produto_id, texto, qtd) VALUES (?, ?, ?, ?)",
                            (cid_escrita(), pid, None if pid else texto, qtd))
         conn.commit()
-        return jsonify({"ok": True, "id": cur.lastrowid}), 201
+        return jsonify({"ok": True, "id": cur.lastrowid, **(dica_do_produto(ids, pid) if pid else {})}), 201
+
+    def dica_do_produto(ids, pid):
+        row = conn.execute("SELECT nome FROM cmp_produtos WHERE id = ?", (pid,)).fetchone()
+        if row is None:
+            return {}
+        return {"produto": row["nome"], "melhor_dia": dicas_dia(ids, {pid: row["nome"]}).get(pid)}
 
     @app.put("/api/compras/lista/<int:item_id>")
     def cmp_lista_editar(item_id):
@@ -371,4 +389,7 @@ def registrar(app, ctx):
             return jsonify([])
         achados = estatisticas_produtos(cids(), busca=termo)
         achados.sort(key=lambda p: (-p["compras"], p["nome"]))
-        return jsonify([{"id": p["id"], "nome": p["nome"], "menor": p["menor"], "compras": p["compras"]} for p in achados[:8]])
+        achados = achados[:8]
+        dicas = dicas_dia(cids(), {p["id"]: p["nome"] for p in achados})
+        return jsonify([{"id": p["id"], "nome": p["nome"], "menor": p["menor"], "compras": p["compras"],
+                         "melhor_dia": dicas.get(p["id"])} for p in achados])

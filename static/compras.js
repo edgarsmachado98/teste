@@ -7,6 +7,22 @@
   let dadosLista = null, modoLista = "lista", dadosResumo = null, diasResumo = 90, planAtivo = false, planCats = [], planCartoes = [];
   let notas = [], falhas = [];
   const preco = v => brl.format(v);
+  // ---------- melhor dia da semana ----------
+  const ICONE_DIA = `<svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`;
+  const pctDia = v => String(Math.round(v)).replace(".", ",");
+  const fraseDia = (d, nome) => `${nome ? `<b>${esc(nome)}</b> costuma` : "Costuma"} sair <b>${pctDia(d.economia_pct)}% mais barato ${d.quando}</b>` +
+    (d.loja ? ` (melhor no ${esc(d.loja)})` : "") +
+    (d.base === "grupo" ? `<small>Pelo padrão de ${esc(d.grupo.toLowerCase())} nas suas notas: este produto ainda tem poucas compras.</small>`
+                        : `<small>Com base em ${d.total} compras deste produto.</small>`);
+  const seloDia = d => d ? `<span class="cmp-dia" title="Na média, ${pctDia(d.economia_pct)}% mais barato ${d.quando}${d.base === "grupo" ? ` (padrão de ${d.grupo.toLowerCase()})` : ""}">${ICONE_DIA}${d.quando} −${pctDia(d.economia_pct)}%</span>` : "";
+  function mostrarDicaDia(d, nome) {
+    const caixa = $("#cmp-dica-dia");
+    if (!caixa) return;
+    if (!d) return caixa.classList.add("oculto");
+    caixa.innerHTML = `${ICONE_DIA}<p>${fraseDia(d, nome)}</p><button type="button" class="btn-mais" aria-label="Fechar dica" data-fechar-dica>×</button>`;
+    caixa.classList.remove("oculto");
+  }
+  document.addEventListener("click", ev => { if (ev.target.closest("[data-fechar-dica]")) $("#cmp-dica-dia").classList.add("oculto"); });
 
   // ---------------- janela lateral do módulo ----------------
   document.body.insertAdjacentHTML("beforeend", `<div class="gaveta-veu" id="cmp-veu" hidden></div>
@@ -200,7 +216,7 @@
     return `<div class="cmp-item ${i.comprado ? "comprado" : ""}" data-item="${i.id}">
       <label class="cmp-check"><input type="checkbox" data-comprado ${i.comprado ? "checked" : ""} aria-label="Comprado"><span></span></label>
       <div class="cmp-item-info">
-        <strong>${esc(i.nome)}</strong>
+        <strong>${esc(i.nome)}${seloDia(i.melhor_dia)}</strong>
         ${m ? `<small><span class="cmp-preco-melhor">${preco(m.unitario)}</span> no ${esc(m.loja)}${m.antigo ? ` <em title="Preço de ${fmtData(m.data)}">· ${dataCurta(m.data)}</em>` : ""}${
           outros.length ? ` · <button type="button" class="link acao" data-ver-precos>${outros.length === 1 ? "outro mercado" : `mais ${outros.length} mercados`}</button>` : ""}</small>
           <div class="cmp-outros oculto">${outros.map(p => `<span>${esc(p.loja)} <b>${preco(p.unitario)}</b>${p.antigo ? ` <em>${dataCurta(p.data)}</em>` : ""}</span>`).join("")}</div>`
@@ -234,7 +250,12 @@
     $("#cmp-lista").innerHTML = html;
     // onde comprar
     const m = d.melhor, um = d.um_mercado;
-    $("#cmp-onde").innerHTML = !d.com_preco ? `<h3>Onde comprar</h3><p class="dica">Os preços aparecem aqui assim que houver notas fiscais lidas com os itens da lista.</p>` : `
+    const quando = (d.quando_comprar || []).slice(0, 3);
+    const htmlQuando = quando.length ? `<div class="cmp-quando"><small>Quando comprar</small>${quando.map((q, i) => `<div class="cmp-loja-linha ${i === 0 ? "destaque" : ""}">
+        <span><b>${q.nome[0].toUpperCase() + q.nome.slice(1)}</b><small>${q.itens.length} ${q.itens.length === 1 ? "item" : "itens"} mais ${q.itens.length === 1 ? "barato" : "baratos"}: ${esc(q.itens.slice(0, 3).join(", "))}${q.itens.length > 3 ? "…" : ""}</small></span>
+        <span class="pos">−${pctDia(q.economia_pct)}%</span></div>`).join("")}
+        <p class="dica">Dias em que você pagou menos por esses itens, pelas notas fiscais. Mercados costumam repetir as ofertas no mesmo dia da semana.</p></div>` : "";
+    $("#cmp-onde").innerHTML = (!d.com_preco ? `<h3>Onde comprar</h3><p class="dica">Os preços aparecem aqui assim que houver notas fiscais lidas com os itens da lista.</p>` : `
       <h3>Onde comprar</h3>
       <div class="cmp-melhor">
         <small>Melhor combinação</small>
@@ -245,7 +266,7 @@
       </div>
       ${d.por_loja.length ? `<div class="cmp-um-lugar"><small>Tudo num mercado só</small>
         ${d.por_loja.map((l, i) => `<div class="cmp-loja-linha ${i === 0 ? "destaque" : ""}"><span><b>${esc(l.loja)}</b><small>${l.itens} de ${d.com_preco} itens${l.faltam.length ? ` · sem ${esc(l.faltam.slice(0, 2).join(", "))}${l.faltam.length > 2 ? "…" : ""}` : ""}</small></span><span>${preco(l.total)}</span></div>`).join("")}
-      </div>` : ""}`;
+      </div>` : ""}`) + htmlQuando;
   }
 
   // adicionar item (com sugestão dos produtos já comprados)
@@ -258,7 +279,7 @@
       try { autoItens = await api(`/api/compras/buscar?q=${encodeURIComponent(q)}`); } catch { autoItens = []; }
       autoSel = -1;
       $("#cmp-auto").innerHTML = autoItens.map((p, i) => `<button type="button" data-auto="${i}"><span>${esc(p.nome)}</span>
-        <small>${preco(p.menor.unitario)} no ${esc(p.menor.loja)}</small></button>`).join("");
+        <small>${preco(p.menor.unitario)} no ${esc(p.menor.loja)}${p.melhor_dia ? ` · mais barato ${p.melhor_dia.quando}` : ""}</small></button>`).join("");
       $("#cmp-auto").classList.toggle("oculto", !autoItens.length);
     }, 180);
   });
@@ -297,6 +318,7 @@
       $("#cmp-add-texto").value = ""; $("#cmp-add-qtd").value = "1";
       $("#cmp-auto").classList.add("oculto");
       if (r.somado) toast("Já estava na lista: quantidade somada.");
+      mostrarDicaDia(r.melhor_dia, r.produto);
       await carregarLista();
       $("#cmp-add-texto").focus();
     } catch (e) { toast(e.message, true); }
@@ -389,6 +411,13 @@
         <div><small>Média paga</small><b>${preco(r.media)}</b><span>${r.variacao == null ? "" : `${r.variacao > 0 ? "+" : ""}${String(r.variacao).replace(".", ",")}% em 6 meses`}</span></div>
       </div>` : ""}
       <div class="cmp-grafico"><canvas id="cmp-grafico-produto" height="190"></canvas></div>
+      <h4>Melhor dia da semana</h4>
+      ${d.melhor_dia ? `<div class="cmp-dia-detalhe"><p>${fraseDia(d.melhor_dia)}</p>
+        <div class="cmp-dias">${[0, 1, 2, 3, 4, 5, 6].map(n => { const x = d.melhor_dia.dias.find(y => y.dia === n);
+          return `<div class="${n === d.melhor_dia.dia ? "melhor" : ""} ${x ? "" : "sem"}" title="${x ? `${x.vezes} compra(s) · ${x.pct > 0 ? "+" : ""}${String(x.pct).replace(".", ",")}% do preço típico` : "sem compras neste dia"}">
+            <i style="--h:${x ? Math.max(15, Math.min(100, 60 + x.pct * 2.5)) : 4}%"></i><span>${["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][n]}</span>
+            <small>${x ? `${x.pct > 0 ? "+" : ""}${pctDia(x.pct)}%` : "—"}</small></div>`; }).join("")}</div></div>`
+        : `<p class="dica">Ainda sem um dia claramente mais barato. O padrão aparece com compras deste produto${d.grupo ? ` (ou de ${esc(d.grupo.toLowerCase())})` : ""} em dias diferentes da semana.</p>`}
       <h4>Preço atual em cada mercado</h4>
       ${(r?.lojas || []).map((l, i) => `<div class="cmp-loja-linha ${i === 0 ? "destaque" : ""}"><span><b>${esc(l.loja)}</b><small>comprado em ${fmtData(l.data)}</small></span><span>${preco(l.unitario)}</span></div>`).join("")}
       <h4>Histórico</h4>

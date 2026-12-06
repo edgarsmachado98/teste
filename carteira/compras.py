@@ -300,3 +300,159 @@ def variacao(precos_datados):
     if len(precos_datados) < 2 or not precos_datados[0][1]:
         return None
     return round((precos_datados[-1][1] / precos_datados[0][1] - 1) * 100, 1)
+
+
+# ================================================================== melhor dia da semana
+# Mercados fazem ofertas em dias fixos ("quarta da carne", "terça do hortifrúti"). Com o histórico das
+# notas, cada preço pago é comparado com o preço típico do produto; o dia da semana em que, na média,
+# se pagou menos é o "melhor dia". Produto com poucas compras usa o padrão do grupo dele (carnes, frios…).
+
+DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+DIAS_PLURAL = ["às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados", "aos domingos"]
+
+GRUPOS_PRODUTO = [  # (grupo, palavras no nome normalizado); a primeira que bater vence
+    ("Carnes", r"\b(CARNE|BOV|BOVIN\w*|FRANGO|FGO|COXA|SOBRECOXA|PEITO|ASA|SUIN\w*|PORCO|LOMBO|PERNIL|COSTELA|PICANHA|ALCATRA|"
+               r"PATINHO|COXAO|ACEM|MUSCULO|CUPIM|MAMINHA|FRALDINHA|CONTRA ?FILE|FILE|LINGUICA|LING|CALABRESA|BACON|"
+               r"PEIXE|TILAPIA|SALMAO|SARDINHA|CARNE MOIDA|MOIDA|HAMBURGUER|ALMONDEGA|CHARQUE|PALETA)\b"),
+    ("Frios e laticínios", r"\b(QUEIJO|QJO|MUSSARELA|MUCARELA|MUSS|PRATO|PARMESAO|REQUEIJAO|PRESUNTO|PRES|MORTADELA|SALAME|"
+                           r"PEITO PERU|PERU|IOGURTE|IOG|MANTEIGA|MARGARINA|CREME DE LEITE|NATA|RICOTA|COALHO)\b"),
+    ("Hortifrúti", r"\b(BANANA|MACA|LARANJA|LIMAO|MAMAO|MELANCIA|MELAO|UVA|MANGA|ABACAXI|MORANGO|PERA|KIWI|ABACATE|GOIABA|"
+                   r"MARACUJA|TOMATE|BATATA|CEBOLA|ALHO|CENOURA|BETERRABA|ALFACE|COUVE|REPOLHO|BROCOLIS|BROCOLI|PEPINO|"
+                   r"ABOBRINHA|ABOBORA|CHUCHU|PIMENTAO|BERINJELA|MANDIOCA|AIPIM|INHAME|VAGEM|RUCULA|AGRIAO|ESPINAFRE|"
+                   r"CHEIRO VERDE|SALSA|CEBOLINHA|COENTRO|HORTIFRUTI|HORTI|FLV|OVOS?)\b"),
+    ("Padaria", r"\b(PAO|PAES|BISNAGUINHA|BOLO|ROSCA|SONHO|CROISSANT|BAGUETE)\b"),
+    ("Bebidas", r"\b(CERVEJA|CERV|REFRIGERANTE|REFRIG|REFRI|SUCO|AGUA|ENERGETICO|VINHO|COCA|GUARANA)\b"),
+    ("Limpeza", r"\b(DETERGENTE|DET|SABAO|AMACIANTE|AMAC|DESINFETANTE|AGUA SANITARIA|ALVEJANTE|ESPONJA|LIMPADOR|MULTIUSO|"
+                r"SACO LIXO|PAPEL TOALHA)\b"),
+    ("Higiene", r"\b(SABONETE|SAB|SHAMPOO|SH|CONDICIONADOR|COND|CREME DENTAL|DENTAL|ESCOVA|DESODORANTE|DES|PAPEL HIGIENICO|"
+                r"PAPEL HIG|ABSORVENTE|FRALDA)\b"),
+]
+
+
+def grupo_produto(nome):
+    """Grupo do produto pelo nome: 'Picanha Bovina kg' -> 'Carnes'; None quando não reconhece."""
+    t = " " + chave_produto(nome) + " "
+    for grupo, padrao in GRUPOS_PRODUTO:
+        if re.search(padrao, t):
+            return grupo
+    return None
+
+
+def historico_precos(conn, cids, produto_ids=None, dias=365, hoje=None):
+    """{produto_id: [{data, dia, loja_id, loja, unitario}]} dos últimos `dias` (todas as compras, não só a última)."""
+    marcas = ",".join("?" * len(cids))
+    hoje = hoje or dt.date.today().isoformat()
+    args = [*cids, (dt.date.fromisoformat(hoje) - dt.timedelta(days=dias)).isoformat()]
+    filtro = ""
+    if produto_ids is not None:
+        if not produto_ids:
+            return {}
+        filtro = f" AND i.produto_id IN ({','.join('?' * len(produto_ids))})"
+        args += list(produto_ids)
+    out = {}
+    for r in conn.execute(
+            f"""SELECT i.produto_id, p.nome, c.data, c.loja_id, l.nome AS loja, i.unitario FROM cmp_itens i
+                JOIN cmp_compras c ON c.id = i.compra_id JOIN cmp_lojas l ON l.id = c.loja_id
+                JOIN cmp_produtos p ON p.id = i.produto_id
+                WHERE c.carteira_id IN ({marcas}) AND i.unitario > 0 AND c.data >= ? {filtro}
+                ORDER BY c.data""", args):
+        out.setdefault(r["produto_id"], []).append({
+            "nome": r["nome"], "data": r["data"], "dia": dt.date.fromisoformat(r["data"]).weekday(),
+            "loja_id": r["loja_id"], "loja": r["loja"], "unitario": r["unitario"]})
+    return out
+
+
+def _mediana(vs):
+    vs = sorted(vs)
+    n = len(vs)
+    return (vs[n // 2] if n % 2 else (vs[n // 2 - 1] + vs[n // 2]) / 2) if n else None
+
+
+def relativos(obs):
+    """Cada preço dividido pelo preço típico (mediana) do produto: 0,90 = pagou 10% abaixo do normal."""
+    m = _mediana([o["unitario"] for o in obs])
+    return [{**o, "rel": o["unitario"] / m} for o in obs] if m else []
+
+
+def melhor_dia(rels, minimo_total=3, minimo_dia=2, economia_min=3.0):
+    """Dia da semana com o menor preço relativo médio, se o padrão for claro.
+
+    rels: saída de `relativos` (de um produto ou de vários do mesmo grupo).
+    Retorna {dia, nome, quando, economia_pct, vezes, total, loja, dias: [{dia, nome, pct, vezes}]} ou None.
+    """
+    if len(rels) < minimo_total:
+        return None
+    por_dia = {}
+    for o in rels:
+        por_dia.setdefault(o["dia"], []).append(o)
+    if len(por_dia) < 2:  # sempre comprado no mesmo dia: não há com o que comparar
+        return None
+    medias = {d: sum(o["rel"] for o in os_) / len(os_) for d, os_ in por_dia.items()}
+    candidatos = [d for d in medias if len(por_dia[d]) >= minimo_dia]
+    if not candidatos:
+        return None
+    melhor = min(candidatos, key=lambda d: (medias[d], -len(por_dia[d])))
+    resto = [o["rel"] for o in rels if o["dia"] != melhor]
+    media_resto = sum(resto) / len(resto)
+    economia = (media_resto - medias[melhor]) / media_resto * 100
+    if economia < economia_min:
+        return None
+    # mercado onde o preço desse dia foi mais baixo
+    lojas = {}
+    for o in por_dia[melhor]:
+        lojas.setdefault(o["loja"], []).append(o["rel"])
+    loja = min(lojas, key=lambda l: (sum(lojas[l]) / len(lojas[l]), -len(lojas[l])))
+    geral = sum(o["rel"] for o in rels) / len(rels)
+    return {"dia": melhor, "nome": DIAS[melhor], "quando": DIAS_PLURAL[melhor], "economia_pct": round(economia, 1),
+            "vezes": len(por_dia[melhor]), "total": len(rels), "loja": loja,
+            "dias": [{"dia": d, "nome": DIAS[d], "vezes": len(por_dia[d]),
+                      "pct": round((medias[d] / geral - 1) * 100, 1)} for d in sorted(por_dia)]}
+
+
+def dicas_de_dia(historico, nomes):
+    """{produto_id: dica} para os produtos pedidos, pelo histórico do próprio produto ou do grupo dele.
+
+    historico: saída de historico_precos com TODOS os produtos (para montar o padrão dos grupos);
+    nomes: {produto_id: nome} dos produtos que precisam de dica.
+    """
+    rel_prod = {pid: relativos(obs) for pid, obs in historico.items()}
+    grupos = {}
+    for pid, obs in historico.items():
+        g = grupo_produto(obs[0]["nome"])
+        if g:
+            grupos.setdefault(g, []).extend(rel_prod[pid])
+    cache_grupo = {}
+    out = {}
+    for pid, nome in nomes.items():
+        dica = melhor_dia(rel_prod.get(pid) or [])
+        if dica:
+            dica["base"] = "produto"
+        else:
+            g = grupo_produto(nome)
+            if g:
+                if g not in cache_grupo:
+                    cache_grupo[g] = melhor_dia(grupos.get(g) or [], minimo_total=6, minimo_dia=3)
+                if cache_grupo[g]:
+                    dica = {**cache_grupo[g], "base": "grupo", "grupo": g}
+        if dica:
+            out[pid] = dica
+    return out
+
+
+def melhor_dia_da_lista(itens, dicas):
+    """Resumo para a lista: quantos itens pendentes ficam mais baratos em cada dia.
+
+    itens: [{produto_id, nome, comprado}]; dicas: {produto_id: dica}. Retorna os dias ordenados.
+    """
+    por_dia = {}
+    for it in itens:
+        d = dicas.get(it.get("produto_id"))
+        if it.get("comprado") or not d:
+            continue
+        x = por_dia.setdefault(d["dia"], {"dia": d["dia"], "nome": d["nome"], "quando": d["quando"], "itens": [], "economia_pct": 0.0})
+        x["itens"].append(it["nome"])
+        x["economia_pct"] += d["economia_pct"]
+    dias = sorted(por_dia.values(), key=lambda x: (-len(x["itens"]), -x["economia_pct"]))
+    for x in dias:
+        x["economia_pct"] = round(x["economia_pct"] / len(x["itens"]), 1)
+    return dias

@@ -1506,3 +1506,27 @@ button.card.card-link:active { transform: translateY(1px); }
   .atalhos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print { .barra-inferior { display: none !important; } }
+
+/* ---------- Compras: melhor dia da semana ---------- */
+.cmp-dia { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
+  background: color-mix(in srgb, var(--acento) 16%, transparent); color: #7a5a12; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.cmp-dia .icone { width: 12px; height: 12px; }
+:root[data-theme="dark"] .cmp-dia { color: #f0cf7e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cmp-dia { color: #f0cf7e; } }
+.cmp-dica-dia { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin: 0 0 12px; border-radius: var(--raio);
+  border: 1px solid color-mix(in srgb, var(--acento) 45%, var(--borda)); background: color-mix(in srgb, var(--acento) 10%, var(--painel)); }
+.cmp-dica-dia > .icone { color: var(--acento); margin-top: 2px; }
+.cmp-dica-dia p { margin: 0; flex: 1; font-size: .88rem; }
+.cmp-dica-dia small, .cmp-dia-detalhe small { display: block; color: var(--suave); font-size: .76rem; margin-top: 2px; }
+.cmp-quando { margin-top: 16px; }
+.cmp-quando > small { display: block; color: var(--suave); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; margin-bottom: 6px; }
+.cmp-quando .dica { margin: 8px 0 0; font-size: .76rem; }
+.cmp-dia-detalhe p { margin: 0 0 10px; }
+.cmp-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
+.cmp-dias > div { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .74rem; }
+.cmp-dias i { width: 100%; max-width: 34px; height: 70px; display: flex; align-items: flex-end; }
+.cmp-dias i::after { content: ""; width: 100%; height: var(--h); border-radius: 5px 5px 2px 2px; background: var(--borda-forte); }
+.cmp-dias .melhor i::after { background: var(--primaria); }
+.cmp-dias .melhor span, .cmp-dias .melhor small { color: var(--primaria); font-weight: 700; }
+.cmp-dias .sem { opacity: .5; }
+.cmp-dias small { color: var(--suave); font-size: .7rem; margin: 0; }
