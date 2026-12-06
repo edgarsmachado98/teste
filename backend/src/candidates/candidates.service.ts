@@ -9,19 +9,31 @@ import { UpdateCandidateDto } from './dto/update-candidate.dto';
 import { QueryCandidatesDto } from './dto/query-candidates.dto';
 import { ApplyCandidateDto } from './dto/apply-candidate.dto';
 import { Prisma } from '@prisma/client';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 @Injectable()
 export class CandidatesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private auditLogs: AuditLogsService,
+  ) {}
 
   async create(organizationId: string, dto: CreateCandidateDto) {
     try {
-      return await this.prisma.candidate.create({
+      const candidate = await this.prisma.candidate.create({
         data: {
           ...dto,
           organizationId,
         },
       });
+      this.auditLogs.log({
+        action: 'CREATE',
+        entity: 'Candidate',
+        entityId: candidate.id,
+        description: `Candidato ${dto.name} cadastrado`,
+        organizationId,
+      }).catch(() => {});
+      return candidate;
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

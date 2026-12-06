@@ -43,6 +43,7 @@ model Organization {
   notifications    Notification[]
   emailTemplates   EmailTemplate[]
   webhooks         Webhook[]
+  auditLogs        AuditLog[]
 
   @@map("organizations")
 }
@@ -76,6 +77,7 @@ model User {
   offersCreated  Offer[]        @relation("OfferCreator")
   offersApproved Offer[]        @relation("OfferApprover")
   notifications  Notification[]
+  auditLogs      AuditLog[]
 
   @@unique([email, organizationId])
   @@map("users")
@@ -544,4 +546,43 @@ model WebhookDelivery {
 
   @@index([webhookId, deliveredAt])
   @@map("webhook_deliveries")
+}
+
+// ==========================================
+// LOGS DE AUDITORIA
+// ==========================================
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  MOVE
+  EXPORT
+  IMPORT
+  SEND
+  APPROVE
+  REJECT
+}
+
+model AuditLog {
+  id             String      @id @default(uuid())
+  action         AuditAction
+  entity         String
+  entityId       String?
+  description    String
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime    @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entity])
+  @@index([userId])
+  @@map("audit_logs")
 }

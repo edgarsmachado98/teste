@@ -6,6 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { UserRole } from '@prisma/client';
@@ -15,6 +16,7 @@ export class AuthService {
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
+    private auditLogs: AuditLogsService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -119,6 +121,15 @@ export class AuthService {
       user.organizationId,
       user.role,
     );
+
+    this.auditLogs.log({
+      action: 'LOGIN',
+      entity: 'User',
+      entityId: user.id,
+      description: `${user.name} realizou login`,
+      organizationId: user.organizationId,
+      userId: user.id,
+    }).catch(() => {});
 
     return {
       access_token: token,

@@ -4,13 +4,17 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { MoveCandidateDto } from './dto/move-candidate.dto';
 import { CreateStageDto } from './dto/create-stage.dto';
 import { UpdateStageDto } from './dto/update-stage.dto';
 
 @Injectable()
 export class PipelineService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private auditLogs: AuditLogsService,
+  ) {}
 
   async getJobPipeline(jobId: string, organizationId: string) {
     const job = await this.prisma.job.findFirst({
@@ -102,6 +106,16 @@ export class PipelineService {
           notes: dto.notes,
         },
       });
+
+      this.auditLogs.log({
+        action: 'MOVE',
+        entity: 'CandidateJob',
+        entityId: candidateJobId,
+        description: `${updated.candidate.name} movido para ${updated.stage.name}`,
+        userId,
+        organizationId,
+        metadata: { toStageId: dto.toStageId, stageName: updated.stage.name },
+      }).catch(() => {});
 
       return updated;
     });
