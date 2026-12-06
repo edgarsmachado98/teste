@@ -120,6 +120,7 @@ const settingsNav: NavItem = {
   children: [
     { href: '/dashboard/configuracoes', label: 'Empresa' },
     { href: '/dashboard/configuracoes/equipe', label: 'Equipe' },
+    { href: '/dashboard/configuracoes/templates', label: 'Templates de Email' },
   ],
 };
 

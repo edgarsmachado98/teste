@@ -41,6 +41,7 @@ model Organization {
   evaluations      Evaluation[]
   offers           Offer[]
   notifications    Notification[]
+  emailTemplates   EmailTemplate[]
 
   @@map("organizations")
 }
@@ -458,4 +459,35 @@ model Notification {
   @@index([organizationId, read, createdAt])
   @@index([userId, read])
   @@map("notifications")
+}
+
+// ==========================================
+// TEMPLATES DE EMAIL
+// ==========================================
+
+enum EmailTemplateCategory {
+  APPLICATION_RECEIVED
+  INTERVIEW_INVITE
+  INTERVIEW_REMINDER
+  STAGE_ADVANCE
+  REJECTION
+  OFFER
+  WELCOME
+  CUSTOM
+}
+
+model EmailTemplate {
+  id             String                @id @default(uuid())
+  name           String
+  subject        String
+  body           String
+  category       EmailTemplateCategory @default(CUSTOM)
+  isDefault      Boolean               @default(false)
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([organizationId, category])
+  @@map("email_templates")
 }
