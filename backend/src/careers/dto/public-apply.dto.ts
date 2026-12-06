@@ -58,4 +58,14 @@ export class PublicApplyDto {
   @IsOptional()
   @IsString()
   coverLetter?: string;
+
+  @ApiPropertyOptional({ example: 'linkedin', description: 'Origem da candidatura: linkedin, infojobs, indeed, catho, glassdoor, website' })
+  @IsOptional()
+  @IsString()
+  source?: string;
+
+  @ApiPropertyOptional({ example: 'whatsapp' })
+  @IsOptional()
+  @IsString()
+  whatsapp?: string;
 }

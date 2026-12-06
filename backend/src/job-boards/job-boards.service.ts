@@ -182,6 +182,11 @@ export class JobBoardsService {
     }
   }
 
+  private getApplyUrl(jobId: string, source: string) {
+    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    return `${baseUrl}/aplicar/${jobId}?source=${source}`;
+  }
+
   private async publishToLinkedIn(job: any, customMessage?: string) {
     const config = await this.prisma.jobBoardConfig.findUnique({
       where: {
@@ -193,7 +198,6 @@ export class JobBoardsService {
     });
 
     if (config?.isActive && config?.accessToken) {
-      // TODO: LinkedIn Partner API integration
       return {
         status: 'ERROR' as const,
         externalUrl: null,
@@ -203,34 +207,33 @@ export class JobBoardsService {
       };
     }
 
-    const slug = job.organization.slug;
-    const careersUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/carreiras/${slug}`;
-    const title = encodeURIComponent(job.title);
+    const applyUrl = this.getApplyUrl(job.id, 'linkedin');
     const summary = encodeURIComponent(
       customMessage ||
         `Estamos contratando! ${job.title} - ${job.location || 'Remoto'}. Candidate-se agora!`,
     );
-    const shareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(careersUrl)}&title=${title}&summary=${summary}`;
+    const shareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(applyUrl)}&title=${encodeURIComponent(job.title)}&summary=${summary}`;
 
     return {
       status: 'PUBLISHED' as const,
       externalUrl: shareUrl,
       externalId: null,
       errorMessage: null,
-      metadata: { type: 'share_link', careersUrl, message: customMessage },
+      metadata: { type: 'share_link', applyUrl, message: customMessage },
     };
   }
 
   private async publishToCareersPage(job: any) {
     const slug = job.organization.slug;
     const careersUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/carreiras/${slug}`;
+    const applyUrl = this.getApplyUrl(job.id, 'website');
 
     return {
       status: 'PUBLISHED' as const,
       externalUrl: careersUrl,
       externalId: job.id,
       errorMessage: null,
-      metadata: { type: 'careers_page' },
+      metadata: { type: 'careers_page', applyUrl },
     };
   }
 

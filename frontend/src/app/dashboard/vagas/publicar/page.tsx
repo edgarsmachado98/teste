@@ -303,6 +303,48 @@ export default function PublicarVagaPage() {
         </div>
       )}
 
+      {/* External Apply URL */}
+      {selectedJob && selectedJob.status === 'OPEN' && (
+        <div className="bg-white rounded-xl border border-gray-200 p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <Link2 className="h-5 w-5 text-brand-600" />
+            <h2 className="font-semibold text-gray-900">Link de Candidatura Externa</h2>
+          </div>
+          <p className="text-sm text-gray-500 mb-3">
+            Use este link nos anuncios do LinkedIn, Infojobs, Indeed e outros portais.
+            Os candidatos serao direcionados para o formulario de candidatura com rastreamento de origem.
+          </p>
+          <div className="space-y-2">
+            {['linkedin', 'infojobs', 'indeed', 'catho'].map((src) => {
+              const url = `${window.location.origin}/aplicar/${selectedJob.id}?source=${src}`;
+              const srcLabel = src.charAt(0).toUpperCase() + src.slice(1);
+              return (
+                <div key={src} className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg">
+                  <span className="text-xs font-medium text-gray-600 w-20">{srcLabel}</span>
+                  <input
+                    type="text"
+                    readOnly
+                    value={url}
+                    className="flex-1 text-xs text-gray-500 bg-transparent border-none focus:outline-none truncate"
+                  />
+                  <button
+                    onClick={() => handleCopyUrl(url, `apply-${src}`)}
+                    className="p-1.5 hover:bg-gray-200 rounded-lg transition-colors shrink-0"
+                    title="Copiar"
+                  >
+                    {copiedUrl === `apply-${src}` ? (
+                      <Check className="h-3.5 w-3.5 text-green-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-gray-500" />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Platforms Grid */}
       {selectedJob && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

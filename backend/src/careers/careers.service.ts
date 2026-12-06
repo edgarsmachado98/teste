@@ -1,13 +1,25 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Prisma } from '@prisma/client';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Prisma, CandidateSource } from '@prisma/client';
 
 @Injectable()
 export class CareersService {
+  private readonly sourceMap: Record<string, CandidateSource> = {
+    linkedin: 'LINKEDIN',
+    infojobs: 'INFOJOBS',
+    indeed: 'INDEED',
+    catho: 'WEBSITE',
+    glassdoor: 'WEBSITE',
+    website: 'WEBSITE',
+    referral: 'REFERRAL',
+  };
+
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationsService,
+    private auditLogs: AuditLogsService,
   ) {}
 
   async getOrganization(slug: string) {
@@ -98,10 +110,42 @@ export class CareersService {
     return { organization: org, job };
   }
 
-  async applyPublic(slug: string, jobId: string, data: {
+  async getJobById(jobId: string) {
+    const job = await this.prisma.job.findFirst({
+      where: { id: jobId, status: 'OPEN' },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        requirements: true,
+        responsibilities: true,
+        location: true,
+        workMode: true,
+        workSchedule: true,
+        workShift: true,
+        salaryMin: true,
+        salaryMax: true,
+        contractType: true,
+        department: true,
+        numberOfPositions: true,
+        createdAt: true,
+        organization: {
+          select: { id: true, name: true, slug: true, logo: true },
+        },
+      },
+    });
+
+    if (!job) throw new NotFoundException('Vaga nao encontrada ou encerrada');
+
+    const { organization, ...jobData } = job;
+    return { organization, job: jobData };
+  }
+
+  async applyDirect(jobId: string, data: {
     name: string;
     email: string;
     phone?: string;
+    whatsapp?: string;
     linkedinUrl?: string;
     city?: string;
     state?: string;
@@ -109,6 +153,33 @@ export class CareersService {
     experienceYears?: number;
     salaryExpectation?: number;
     coverLetter?: string;
+    source?: string;
+  }) {
+    const job = await this.prisma.job.findFirst({
+      where: { id: jobId, status: 'OPEN' },
+      include: { organization: { select: { id: true, name: true, slug: true } } },
+    });
+    if (!job) throw new NotFoundException('Vaga nao encontrada ou encerrada');
+
+    const candidateSource = this.sourceMap[data.source?.toLowerCase() || ''] || 'WEBSITE';
+    const sourceLabel = data.source ? data.source.charAt(0).toUpperCase() + data.source.slice(1) : 'Website';
+
+    return this.createApplication(job, job.organization, data, candidateSource, sourceLabel);
+  }
+
+  async applyPublic(slug: string, jobId: string, data: {
+    name: string;
+    email: string;
+    phone?: string;
+    whatsapp?: string;
+    linkedinUrl?: string;
+    city?: string;
+    state?: string;
+    skills?: string[];
+    experienceYears?: number;
+    salaryExpectation?: number;
+    coverLetter?: string;
+    source?: string;
   }) {
     const org = await this.getOrganization(slug);
 
@@ -117,6 +188,31 @@ export class CareersService {
     });
     if (!job) throw new NotFoundException('Vaga nao encontrada ou encerrada');
 
+    const candidateSource = this.sourceMap[data.source?.toLowerCase() || ''] || 'WEBSITE';
+    const sourceLabel = data.source ? data.source.charAt(0).toUpperCase() + data.source.slice(1) : 'Pagina de Carreiras';
+
+    return this.createApplication(job, org, data, candidateSource, sourceLabel);
+  }
+
+  private async createApplication(
+    job: any,
+    org: { id: string; name: string },
+    data: {
+      name: string;
+      email: string;
+      phone?: string;
+      whatsapp?: string;
+      linkedinUrl?: string;
+      city?: string;
+      state?: string;
+      skills?: string[];
+      experienceYears?: number;
+      salaryExpectation?: number;
+      coverLetter?: string;
+    },
+    candidateSource: CandidateSource,
+    sourceLabel: string,
+  ) {
     let candidate = await this.prisma.candidate.findFirst({
       where: { email: data.email, organizationId: org.id },
     });
@@ -127,6 +223,7 @@ export class CareersService {
           name: data.name,
           email: data.email,
           phone: data.phone,
+          whatsapp: data.whatsapp,
           linkedinUrl: data.linkedinUrl,
           city: data.city,
           state: data.state,
@@ -134,19 +231,22 @@ export class CareersService {
           experienceYears: data.experienceYears,
           salaryExpectation: data.salaryExpectation,
           coverLetter: data.coverLetter,
-          source: 'WEBSITE',
+          source: candidateSource,
           organizationId: org.id,
         },
       });
     }
 
-    const firstStage = await this.prisma.pipelineStage.findFirst({
-      where: {
-        organizationId: org.id,
-        OR: [{ jobId: job.id }, { jobId: null, isDefault: true }],
-      },
-      orderBy: [{ jobId: 'desc' }, { order: 'asc' }],
+    let firstStage = await this.prisma.pipelineStage.findFirst({
+      where: { organizationId: org.id, jobId: job.id },
+      orderBy: { order: 'asc' },
     });
+    if (!firstStage) {
+      firstStage = await this.prisma.pipelineStage.findFirst({
+        where: { organizationId: org.id, jobId: null, isDefault: true },
+        orderBy: { order: 'asc' },
+      });
+    }
 
     if (!firstStage) {
       throw new NotFoundException('Pipeline nao configurado para esta vaga');
@@ -165,19 +265,32 @@ export class CareersService {
         data: {
           candidateJobId: candidateJob.id,
           toStageId: firstStage.id,
-          notes: 'Candidatura via pagina de carreiras',
+          notes: `Candidatura externa via ${sourceLabel}`,
         },
       });
 
       this.notifications.create({
         type: 'NEW_APPLICATION',
-        title: 'Nova candidatura',
-        message: `${data.name} se candidatou para ${job.title} via pagina de carreiras`,
+        title: 'Nova candidatura externa',
+        message: `${data.name} se candidatou para ${job.title} via ${sourceLabel}`,
         link: `/dashboard/candidatos`,
         organizationId: org.id,
       }).catch(() => {});
 
-      return { success: true, message: 'Candidatura enviada com sucesso!' };
+      this.auditLogs.log({
+        action: 'CREATE',
+        entity: 'CandidateJob',
+        entityId: candidateJob.id,
+        description: `Candidatura externa: ${data.name} → ${job.title} (via ${sourceLabel})`,
+        organizationId: org.id,
+        metadata: { source: sourceLabel, jobTitle: job.title },
+      }).catch(() => {});
+
+      return {
+        success: true,
+        message: 'Candidatura enviada com sucesso!',
+        source: sourceLabel,
+      };
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

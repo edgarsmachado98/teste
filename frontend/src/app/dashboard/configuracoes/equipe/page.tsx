@@ -579,7 +579,7 @@ function MemberModal({
                 return (
                   <button
                     key={key}
-                    onClick={() => setRole(key)}
+                    onClick={() => setRole(key as 'ADMIN' | 'RECRUITER' | 'MANAGER' | 'VIEWER')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       role === key
                         ? 'border-brand-300 bg-brand-50/50 ring-1 ring-brand-200'

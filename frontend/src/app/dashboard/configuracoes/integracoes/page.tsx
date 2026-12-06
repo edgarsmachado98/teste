@@ -189,7 +189,7 @@ export default function IntegracoesPage() {
     try {
       const res = await api.post<WebhookItem>(`/webhooks/${id}/regenerate-secret`);
       setWebhooks((prev) => prev.map((w) => (w.id === id ? { ...w, secret: res.data.secret } : w)));
-      setVisibleSecrets((prev) => new Set([...prev, id]));
+      setVisibleSecrets((prev) => { const s = new Set(prev); s.add(id); return s; });
     } catch {
       setError('Erro ao regenerar secret');
     }
