@@ -53,6 +53,7 @@ const mainNav: NavItem[] = [
     children: [
       { href: '/dashboard/vagas', label: 'Todas as Vagas' },
       { href: '/dashboard/vagas/nova', label: 'Nova Vaga' },
+      { href: '/dashboard/vagas/publicar', label: 'Publicar Vaga' },
     ],
   },
   {
@@ -122,6 +123,7 @@ const settingsNav: NavItem = {
     { href: '/dashboard/configuracoes/equipe', label: 'Equipe' },
     { href: '/dashboard/configuracoes/templates', label: 'Templates de Email' },
     { href: '/dashboard/configuracoes/integracoes', label: 'Integracoes' },
+    { href: '/dashboard/configuracoes/job-boards', label: 'Job Boards' },
     { href: '/dashboard/configuracoes/logs', label: 'Logs de Auditoria' },
   ],
 };

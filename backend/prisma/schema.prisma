@@ -44,6 +44,8 @@ model Organization {
   emailTemplates   EmailTemplate[]
   webhooks         Webhook[]
   auditLogs        AuditLog[]
+  jobPostings      JobPosting[]
+  jobBoardConfigs  JobBoardConfig[]
 
   @@map("organizations")
 }
@@ -128,6 +130,7 @@ model Job {
 
   candidates     CandidateJob[]
   pipelineStages PipelineStage[]
+  postings       JobPosting[]
 
   @@index([organizationId, status])
   @@map("jobs")
@@ -585,4 +588,65 @@ model AuditLog {
   @@index([organizationId, entity])
   @@index([userId])
   @@map("audit_logs")
+}
+
+// ==========================================
+// PUBLICACAO EM JOB BOARDS
+// ==========================================
+
+enum JobPlatform {
+  LINKEDIN
+  INFOJOBS
+  INDEED
+  GLASSDOOR
+  CATHO
+  CAREERS_PAGE
+}
+
+enum PostingStatus {
+  DRAFT
+  PUBLISHED
+  EXPIRED
+  REMOVED
+  ERROR
+}
+
+model JobPosting {
+  id             String        @id @default(uuid())
+  jobId          String
+  job            Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  platform       JobPlatform
+  externalId     String?
+  externalUrl    String?
+  status         PostingStatus @default(DRAFT)
+  publishedAt    DateTime?
+  expiresAt      DateTime?
+  errorMessage   String?
+  metadata       Json?
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([jobId, platform])
+  @@index([organizationId])
+  @@map("job_postings")
+}
+
+model JobBoardConfig {
+  id             String      @id @default(uuid())
+  platform       JobPlatform
+  apiKey         String?
+  apiSecret      String?
+  accessToken    String?
+  partnerId      String?
+  isActive       Boolean     @default(false)
+  metadata       Json?
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@unique([organizationId, platform])
+  @@map("job_board_configs")
 }
