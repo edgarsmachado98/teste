@@ -1,11 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { ConflictException } from '@nestjs/common';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class CareersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notifications: NotificationsService,
+  ) {}
 
   async getOrganization(slug: string) {
     const org = await this.prisma.organization.findUnique({
@@ -165,6 +168,14 @@ export class CareersService {
           notes: 'Candidatura via pagina de carreiras',
         },
       });
+
+      this.notifications.create({
+        type: 'NEW_APPLICATION',
+        title: 'Nova candidatura',
+        message: `${data.name} se candidatou para ${job.title} via pagina de carreiras`,
+        link: `/dashboard/candidatos`,
+        organizationId: org.id,
+      }).catch(() => {});
 
       return { success: true, message: 'Candidatura enviada com sucesso!' };
     } catch (error) {

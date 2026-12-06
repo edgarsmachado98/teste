@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/sidebar';
+import { NotificationBell } from '@/components/layout/notification-bell';
 
 export default function DashboardLayout({
   children,
@@ -55,6 +56,11 @@ export default function DashboardLayout({
     <div className="min-h-screen bg-surface-50">
       {user && <Sidebar user={user} onLogout={handleLogout} />}
       <main className="ml-72 min-h-screen">
+        <div className="sticky top-0 z-20 bg-surface-50/80 backdrop-blur-sm border-b border-gray-100">
+          <div className="max-w-7xl mx-auto px-8 py-3 flex items-center justify-end">
+            <NotificationBell />
+          </div>
+        </div>
         <div className="max-w-7xl mx-auto px-8 py-6">
           <div className="page-enter">{children}</div>
         </div>

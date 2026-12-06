@@ -40,6 +40,7 @@ model Organization {
   interviews       Interview[]
   evaluations      Evaluation[]
   offers           Offer[]
+  notifications    Notification[]
 
   @@map("organizations")
 }
@@ -72,6 +73,7 @@ model User {
   evaluations    Evaluation[]   @relation("Evaluator")
   offersCreated  Offer[]        @relation("OfferCreator")
   offersApproved Offer[]        @relation("OfferApprover")
+  notifications  Notification[]
 
   @@unique([email, organizationId])
   @@map("users")
@@ -421,4 +423,39 @@ model PreRegistration {
   @@index([organizationId, status])
   @@index([token])
   @@map("pre_registrations")
+}
+
+// ==========================================
+// NOTIFICACOES
+// ==========================================
+
+enum NotificationType {
+  NEW_CANDIDATE
+  NEW_APPLICATION
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  EVALUATION_ADDED
+  STAGE_CHANGED
+  OFFER_SENT
+  OFFER_ACCEPTED
+  OFFER_REJECTED
+  SYSTEM
+}
+
+model Notification {
+  id             String           @id @default(uuid())
+  type           NotificationType
+  title          String
+  message        String
+  link           String?
+  read           Boolean          @default(false)
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?            @relation(fields: [userId], references: [id])
+  createdAt      DateTime         @default(now())
+
+  @@index([organizationId, read, createdAt])
+  @@index([userId, read])
+  @@map("notifications")
 }

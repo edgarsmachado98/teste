@@ -15,6 +15,7 @@ import {
   Calendar,
   ClipboardCheck,
   FileText,
+  Bell,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -104,6 +105,11 @@ const mainNav: NavItem[] = [
       { href: '/dashboard/pipeline', label: 'Visao Geral' },
       { href: '/dashboard/pipeline/vaga', label: 'Por Vaga' },
     ],
+  },
+  {
+    href: '/dashboard/notificacoes',
+    label: 'Notificacoes',
+    icon: Bell,
   },
 ];
 

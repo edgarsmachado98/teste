@@ -1,9 +1,54 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Briefcase, Users, TrendingUp, FolderOpen, Clock } from 'lucide-react';
+import { Briefcase, Users, TrendingUp, FolderOpen, Clock, UserPlus, Calendar, ClipboardCheck, GitBranch, FileText, CheckCheck, Info } from 'lucide-react';
 import api from '@/lib/api';
 import type { DashboardData } from '@/types';
+
+interface RecentNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  createdAt: string;
+}
+
+const activityIcons: Record<string, any> = {
+  NEW_CANDIDATE: UserPlus,
+  NEW_APPLICATION: UserPlus,
+  INTERVIEW_SCHEDULED: Calendar,
+  INTERVIEW_COMPLETED: Calendar,
+  EVALUATION_ADDED: ClipboardCheck,
+  STAGE_CHANGED: GitBranch,
+  OFFER_SENT: FileText,
+  OFFER_ACCEPTED: CheckCheck,
+  OFFER_REJECTED: FileText,
+  SYSTEM: Info,
+};
+
+const activityColors: Record<string, string> = {
+  NEW_CANDIDATE: 'text-blue-500 bg-blue-50',
+  NEW_APPLICATION: 'text-green-500 bg-green-50',
+  INTERVIEW_SCHEDULED: 'text-purple-500 bg-purple-50',
+  INTERVIEW_COMPLETED: 'text-purple-500 bg-purple-50',
+  EVALUATION_ADDED: 'text-amber-500 bg-amber-50',
+  STAGE_CHANGED: 'text-cyan-500 bg-cyan-50',
+  OFFER_SENT: 'text-brand-500 bg-brand-50',
+  OFFER_ACCEPTED: 'text-green-500 bg-green-50',
+  OFFER_REJECTED: 'text-red-500 bg-red-50',
+  SYSTEM: 'text-gray-500 bg-gray-50',
+};
+
+function timeAgo(dateStr: string) {
+  const now = new Date();
+  const date = new Date(dateStr);
+  const mins = Math.floor((now.getTime() - date.getTime()) / 60000);
+  if (mins < 1) return 'Agora';
+  if (mins < 60) return `${mins}min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
+}
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -11,6 +56,7 @@ export default function DashboardPage() {
   const [error, setError] = useState('');
   const [userName, setUserName] = useState('');
   const [barsAnimated, setBarsAnimated] = useState(false);
+  const [recentActivity, setRecentActivity] = useState<RecentNotification[]>([]);
 
   useEffect(() => {
     const savedUser = localStorage.getItem('user');
@@ -20,10 +66,13 @@ export default function DashboardPage() {
       } catch {}
     }
 
-    api
-      .get('/organizations/dashboard')
-      .then((res) => {
-        setData(res.data);
+    Promise.all([
+      api.get('/organizations/dashboard'),
+      api.get('/notifications/recent').catch(() => ({ data: [] })),
+    ])
+      .then(([dashRes, notifRes]) => {
+        setData(dashRes.data);
+        setRecentActivity(Array.isArray(notifRes.data) ? notifRes.data : []);
         setTimeout(() => setBarsAnimated(true), 100);
       })
       .catch(() => setError('Erro ao carregar dados do dashboard'))
@@ -176,15 +225,36 @@ export default function DashboardPage() {
             <Clock className="w-4 h-4 text-gray-400" />
             <h2 className="text-lg font-bold text-gray-900">Atividade Recente</h2>
           </div>
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-surface-100 flex items-center justify-center mb-3">
-              <Clock className="w-5 h-5 text-surface-400" />
+          {recentActivity.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-surface-100 flex items-center justify-center mb-3">
+                <Clock className="w-5 h-5 text-surface-400" />
+              </div>
+              <p className="text-sm text-gray-400">Nenhuma atividade recente</p>
+              <p className="text-xs text-gray-300 mt-1">
+                As acoes aparecerao aqui
+              </p>
             </div>
-            <p className="text-sm text-gray-400">Nenhuma atividade recente</p>
-            <p className="text-xs text-gray-300 mt-1">
-              As acoes aparecerao aqui
-            </p>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              {recentActivity.slice(0, 6).map(n => {
+                const Icon = activityIcons[n.type] || Info;
+                const colorClass = activityColors[n.type] || 'text-gray-500 bg-gray-50';
+                return (
+                  <div key={n.id} className="flex items-start gap-3">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${colorClass}`}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-gray-700 font-medium">{n.title}</p>
+                      <p className="text-xs text-gray-400 truncate">{n.message}</p>
+                    </div>
+                    <span className="text-[10px] text-gray-400 shrink-0">{timeAgo(n.createdAt)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>
