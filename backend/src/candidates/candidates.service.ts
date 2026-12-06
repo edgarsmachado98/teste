@@ -129,13 +129,16 @@ export class CandidatesService {
   ) {
     await this.findOne(candidateId, organizationId);
 
-    const firstStage = await this.prisma.pipelineStage.findFirst({
-      where: {
-        organizationId,
-        OR: [{ jobId: dto.jobId }, { jobId: null, isDefault: true }],
-      },
-      orderBy: [{ jobId: 'desc' }, { order: 'asc' }],
+    let firstStage = await this.prisma.pipelineStage.findFirst({
+      where: { organizationId, jobId: dto.jobId },
+      orderBy: { order: 'asc' },
     });
+    if (!firstStage) {
+      firstStage = await this.prisma.pipelineStage.findFirst({
+        where: { organizationId, jobId: null, isDefault: true },
+        orderBy: { order: 'asc' },
+      });
+    }
 
     if (!firstStage) {
       throw new NotFoundException(

@@ -103,7 +103,7 @@ const mainNav: NavItem[] = [
     icon: GitBranch,
     children: [
       { href: '/dashboard/pipeline', label: 'Visao Geral' },
-      { href: '/dashboard/pipeline/vaga', label: 'Por Vaga' },
+      { href: '/dashboard/pipeline/vaga', label: 'Kanban' },
     ],
   },
   {

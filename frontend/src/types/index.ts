@@ -107,6 +107,8 @@ export interface CandidateJobWithDetails {
     name: string;
     email: string;
     phone?: string;
+    linkedinUrl?: string;
+    skills?: string[];
   };
 }
 
