@@ -42,6 +42,7 @@ model Organization {
   offers           Offer[]
   notifications    Notification[]
   emailTemplates   EmailTemplate[]
+  webhooks         Webhook[]
 
   @@map("organizations")
 }
@@ -490,4 +491,57 @@ model EmailTemplate {
 
   @@index([organizationId, category])
   @@map("email_templates")
+}
+
+// ==========================================
+// WEBHOOKS E INTEGRACOES
+// ==========================================
+
+enum WebhookEvent {
+  CANDIDATE_CREATED
+  CANDIDATE_UPDATED
+  APPLICATION_RECEIVED
+  STAGE_CHANGED
+  JOB_CREATED
+  JOB_OPENED
+  JOB_CLOSED
+  INTERVIEW_SCHEDULED
+  EVALUATION_SUBMITTED
+  OFFER_CREATED
+  OFFER_ACCEPTED
+  OFFER_REJECTED
+}
+
+model Webhook {
+  id             String         @id @default(uuid())
+  name           String
+  url            String
+  secret         String
+  events         WebhookEvent[]
+  isActive       Boolean        @default(true)
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deliveries     WebhookDelivery[]
+
+  @@index([organizationId])
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id          String   @id @default(uuid())
+  webhookId   String
+  webhook     Webhook  @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event       WebhookEvent
+  payload     Json
+  statusCode  Int?
+  response    String?
+  success     Boolean  @default(false)
+  duration    Int?
+  error       String?
+  deliveredAt DateTime @default(now())
+
+  @@index([webhookId, deliveredAt])
+  @@map("webhook_deliveries")
 }

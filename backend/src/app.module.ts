@@ -18,6 +18,7 @@ import { ReportsModule } from './reports/reports.module';
 import { CareersModule } from './careers/careers.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { EmailTemplatesModule } from './email-templates/email-templates.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { EmailTemplatesModule } from './email-templates/email-templates.module';
     CareersModule,
     NotificationsModule,
     EmailTemplatesModule,
+    WebhooksModule,
   ],
 })
 export class AppModule {}
