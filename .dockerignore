@@ -1,0 +1,14 @@
+.git
+__pycache__
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+.secret_key
+.env
+backups
+dados
+tests
+.pytest_cache
+.venv
+diagnostico_*.txt

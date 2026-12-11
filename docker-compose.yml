@@ -1,0 +1,30 @@
+# Prospera no servidor: o app + o Caddy (https automático com certificado gratuito).
+# Uso: veja HOSPEDAGEM.md. Os dados ficam na pasta ./dados (banco, chave da sessão e cópias de segurança).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./dados:/dados
+    expose:
+      - "5000"
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no arquivo .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_dados:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_dados:
+  caddy_config:

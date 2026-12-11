@@ -1,0 +1,153 @@
+# Hospedar a Prospera num servidor
+
+Hoje o sistema roda no seu computador. Hospedado, ele fica num servidor na internet, ligado 24 horas,
+com endereço próprio e **https** (cadeado): `https://app.seudominio.com.br`. Abre de qualquer lugar,
+sem depender do computador de casa nem do Tailscale.
+
+O que você vai precisar:
+
+| Item | Para quê | Custo aproximado |
+|---|---|---|
+| **Servidor VPS** Linux (Ubuntu 24.04), 1 vCPU e 1 a 2 GB de memória | onde o sistema roda | grátis (Oracle Cloud) ou a partir de uns US$ 5 por mês |
+| **Domínio** (ex.: `prospera-familia.com.br`) | o endereço do site | cerca de R$ 40 por ano no registro.br |
+
+Provedores comuns de VPS: **Oracle Cloud** (tem um plano gratuito, com região em São Paulo),
+**Hostinger**, **DigitalOcean**, **Vultr**, **Magalu Cloud**. Prefira um com servidor no Brasil
+(o sistema fica mais rápido).
+
+---
+
+## 1. Contratar o servidor
+
+1. No provedor, crie um servidor (às vezes chamado de "instância", "droplet" ou "VPS") com **Ubuntu 24.04**.
+2. Escolha entrar com **chave SSH** se o provedor oferecer (mais seguro que senha).
+3. Anote o **IP** do servidor (ex.: `203.0.113.10`).
+4. Se o provedor tiver um firewall no painel (Oracle chama de "Security List"), libere as portas **22, 80 e 443**.
+
+## 2. Registrar o domínio e apontar para o servidor
+
+1. Registre o domínio em **registro.br** (ou outro registrador).
+2. Na configuração de DNS do domínio, crie um registro do tipo **A**:
+   - nome: `app` (fica `app.seudominio.com.br`; ou deixe em branco para usar o domínio direto)
+   - valor: o **IP** do servidor
+3. Espere alguns minutos. Para conferir, no Prompt de Comando do Windows: `ping app.seudominio.com.br`
+   deve responder com o IP do servidor.
+
+## 3. Entrar no servidor
+
+No PowerShell do Windows:
+
+```
+ssh root@203.0.113.10
+```
+
+(troque pelo IP; na Oracle o usuário é `ubuntu` em vez de `root`, e os comandos abaixo levam `sudo` na frente.)
+
+## 4. Preparar o servidor (uma vez só)
+
+```
+apt update && apt upgrade -y
+curl -fsSL https://get.docker.com | sh
+apt install -y git unattended-upgrades
+ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
+```
+
+Isso instala o Docker, liga as atualizações automáticas de segurança e deixa abertas só as portas
+do SSH e do site.
+
+## 5. Baixar o sistema
+
+```
+git clone -b claude/relaxed-hawking-lzvb6f https://github.com/edgarsmachado98/teste.git prospera
+cd prospera
+mkdir dados
+```
+
+O repositório é privado: o GitHub pede usuário e senha. Na senha, use um **token** criado em
+github.com → Settings → Developer settings → Personal access tokens (permissão de leitura do repositório).
+
+## 6. Levar os seus dados do computador para o servidor
+
+**Antes de ligar o sistema no servidor**, copie o banco do computador. Assim o servidor já começa
+com todos os seus lançamentos, usuários e senhas.
+
+1. No computador, **feche o programa** (Ctrl+C na janela preta).
+2. No PowerShell, dentro da pasta do sistema no computador:
+
+```
+scp carteira.db .secret_key root@203.0.113.10:/root/prospera/dados/
+```
+
+(`.secret_key` mantém vocês logados; se não existir, tudo bem, só será preciso entrar de novo.)
+
+> Importante: ligue o servidor só depois de copiar o banco. Com o banco vazio, a primeira pessoa que
+> abrir o endereço cria o administrador.
+
+## 7. Configurar e ligar
+
+No servidor:
+
+```
+cd /root/prospera
+cp .env.exemplo .env
+nano .env
+```
+
+Troque `DOMINIO=` pelo seu endereço (ex.: `DOMINIO=app.seudominio.com.br`). Se você usa os alertas do
+Telegram ou algum token de cotação no computador, copie essas linhas do `.env` do computador para cá.
+Salve com Ctrl+O, Enter, e saia com Ctrl+X.
+
+```
+chown -R 1000 dados
+docker compose up -d --build
+```
+
+Na primeira vez demora alguns minutos. Depois abra `https://app.seudominio.com.br` e faça o login
+normal. O certificado https é emitido sozinho no primeiro acesso (pode levar até um minuto).
+
+Para ver se está tudo certo: `docker compose logs -f app` (sai com Ctrl+C).
+
+## 8. Depois de hospedar
+
+- **Use só o servidor.** Não rode mais o `python app.py` no computador, senão os dados se dividem
+  em dois lugares. No computador, desligue também o acesso do Tailscale: `tailscale serve reset`.
+- No celular, abra o endereço novo e use **Adicionar à tela inicial** de novo.
+
+---
+
+## Atualizar o sistema
+
+Quando houver novidade, no servidor:
+
+```
+cd /root/prospera
+git pull
+docker compose up -d --build
+```
+
+## Cópias de segurança
+
+- O sistema faz uma cópia por dia em `dados/backups` (no próprio servidor) e guarda 30 dias.
+- **Guarde também uma cópia fora do servidor.** Em Acessos e conta → Cópia de segurança, o botão
+  **Baixar uma cópia** salva o banco no seu computador. Faça isso toda semana, por exemplo.
+- Se o provedor oferecer "snapshots" ou "backups" automáticos do servidor, vale ligar.
+
+## Segurança
+
+- O sistema fica atrás do https, com o login de vocês e bloqueio depois de várias senhas erradas.
+- Use senhas fortes no sistema (Acessos e conta → trocar senha).
+- Só as portas 22 (SSH), 80 e 443 ficam abertas. Não abra a 5000.
+- Prefira entrar no servidor por chave SSH e desligar o login por senha.
+- Quer que só os seus aparelhos acessem, como hoje? Instale o Tailscale no servidor
+  (`curl -fsSL https://tailscale.com/install.sh | sh`, depois `tailscale up`), feche as portas 80 e 443
+  (`ufw delete allow 80 && ufw delete allow 443`) e use o endereço do Tailscale. Fica mais fechado, mas
+  cada celular precisa do Tailscale ligado, como hoje.
+
+## Se não abrir
+
+| O que acontece | O que fazer |
+|---|---|
+| O endereço não abre | Confira se o DNS aponta para o IP (`ping`) e se as portas 80 e 443 estão liberadas no painel do provedor e no `ufw`. |
+| Erro de certificado | Espere um minuto e recarregue. Veja `docker compose logs caddy`. |
+| Abre a tela de "Configuração inicial" | O banco não foi copiado para `dados/`. Pare (`docker compose down`), copie o `carteira.db` (passo 6) e ligue de novo. |
+| "Erro ao gravar" ou o sistema não sobe | Rode `chown -R 1000 dados` e `docker compose restart app`. |

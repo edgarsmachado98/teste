@@ -88,6 +88,11 @@ def versao_codigo():
     return str(int(maior))
 
 
+def em_producao():
+    """Hospedado num servidor (Docker/VPS): CARTEIRA_PRODUCAO=1."""
+    return os.environ.get("CARTEIRA_PRODUCAO", "").lower() in {"1", "true", "sim"}
+
+
 def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None, fonte_tesouro=None):
     app = Flask(__name__)
     versao_inicio = versao_codigo()  # se os arquivos mudarem com o programa aberto, ele avisa para reiniciar
@@ -95,6 +100,12 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       PERMANENT_SESSION_LIFETIME=dt.timedelta(days=14),
                       MAX_CONTENT_LENGTH=10 * 1024 * 1024)  # extratos de até 10 MB
+    if em_producao():
+        # atrás do proxy com https (Caddy): o IP real do visitante (bloqueio de tentativas de login) e o
+        # cookie de sessão só trafega por https
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        app.config.update(SESSION_COOKIE_SECURE=True)
     conn = db.connect(db_path)
     mercado = Mercado(conn, fonte_mercado)
     indices = Indices(conn, mercado, fonte_bcb)
@@ -1835,8 +1846,25 @@ def enderecos_de_acesso(porta):
     return "\n".join(linhas)
 
 
+def iniciar_tarefas(aplicacao):
+    """Cópia de segurança diária, alertas do Telegram e cotações durante o pregão."""
+    if os.environ.get("CARTEIRA_BACKUP", "1") != "0":
+        backup.iniciar_automatico(aplicacao.config["conn"].path)
+    notificacoes.iniciar_automatico(aplicacao)
+    if os.environ.get("CARTEIRA_ATUALIZACAO_AUTOMATICA", "1") != "0":
+        cotacoes_automaticas(aplicacao)
+
+
 if __name__ == "__main__":
     porta = int(os.environ.get("PORT", 5000))
+    if em_producao():
+        # servidor (Docker): waitress, um processo só (as tarefas em segundo plano e o SQLite ficam juntos)
+        from waitress import serve
+        aplicacao = create_app()
+        iniciar_tarefas(aplicacao)
+        print(f"Prospera no ar (produção) na porta {porta}.", flush=True)
+        serve(aplicacao, host="0.0.0.0", port=porta, threads=8)
+        raise SystemExit(0)
     if porta_ocupada(porta):
         # no Windows dois servidores podem ficar na mesma porta e o antigo continua respondendo
         print(f"\nJá existe uma Prospera aberta na porta {porta}.\n"
@@ -1844,11 +1872,7 @@ if __name__ == "__main__":
               "e rode python app.py de novo. Assim a versão nova é a que fica no ar.\n")
         raise SystemExit(1)
     aplicacao = create_app()
-    if os.environ.get("CARTEIRA_BACKUP", "1") != "0":
-        backup.iniciar_automatico(aplicacao.config["conn"].path)
-    notificacoes.iniciar_automatico(aplicacao)
-    if os.environ.get("CARTEIRA_ATUALIZACAO_AUTOMATICA", "1") != "0":
-        cotacoes_automaticas(aplicacao)
+    iniciar_tarefas(aplicacao)
     print("\nProspera no ar. Para abrir:\n" + enderecos_de_acesso(porta) + "\n")
     aplicacao.run(host="0.0.0.0", port=porta,
                   debug=os.environ.get("FLASK_DEBUG") == "1")

@@ -4,6 +4,8 @@ Antes chamado **Carteira de Aportes**. Sistema web para **gerenciar aportes** em
 Feito em Python (Flask + SQLite), com interface em português e gráficos via Chart.js (incluído no projeto, funciona offline).
 
 > **Acessar fora de casa:** veja o passo a passo do Tailscale em [TAILSCALE.md](TAILSCALE.md).
+>
+> **Hospedar num servidor** (endereço próprio com https, ligado 24 horas): veja [HOSPEDAGEM.md](HOSPEDAGEM.md).
 
 ## Funcionalidades
 
