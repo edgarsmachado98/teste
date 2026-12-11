@@ -21,6 +21,7 @@
       ["Pagantes (ativas)", conta(f => f.status === "ativa")],
       ["Em teste", conta(f => f.status === "teste" && !f.situacao.expirado)],
       ["Teste vencido ou bloqueadas", conta(f => f.situacao.bloqueado)],
+      ["Pedidos de plano", (dados.pedidos || []).length],
     ].map(([r, v]) => `<div class="card"><div class="rotulo">${r}</div><div class="valor">${v}</div></div>`).join("");
     const planos = dados.planos.map(p => [p.codigo, p.nome]);
     $("#plt-familias").innerHTML = `<thead><tr><th>Família</th><th>Contato</th><th>Desde</th><th>Situação</th>
@@ -39,9 +40,31 @@
     const form = $("#plt-config");
     form.cadastro_aberto.checked = dados.config.cadastro_aberto;
     form.dias_teste.value = dados.config.dias_teste;
+    const fp = $("#plt-precos");
+    Object.entries(dados.config.precos).forEach(([c, v]) => { if (fp[`preco_${c}`]) fp[`preco_${c}`].value = v == null ? "" : fmtMoeda(v); });
+    fp.contato.value = dados.config.contato || "";
+    const nomePlano = Object.fromEntries(planos);
+    const ped = dados.pedidos || [];
+    $("#plt-pedidos-painel").hidden = !ped.length;
+    $("#plt-pedidos").innerHTML = `<thead><tr><th>Família</th><th>Pediu</th><th>Plano hoje</th><th>Quem pediu</th><th>Quando</th><th></th></tr></thead><tbody>` +
+      ped.map(p => `<tr><td><b>${esc(p.familia)}</b></td><td><b>${esc(nomePlano[p.plano] || p.plano)}</b></td>
+        <td>${p.status_familia === "teste" ? "Em teste" : esc(nomePlano[p.plano_atual] || p.plano_atual)}</td>
+        <td>${esc(p.pedido_por || "—")}</td><td>${data(p.criado_em.slice(0, 10))}</td>
+        <td class="plt-acoes"><button type="button" class="btn btn-pequeno" data-plt-pedido="${p.id}" data-acao="aprovar">Aprovar</button>
+          <button type="button" class="btn secundario btn-pequeno" data-plt-pedido="${p.id}" data-acao="recusar">Recusar</button></td></tr>`).join("") + "</tbody>";
   }
 
   document.addEventListener("click", async ev => {
+    const pd = ev.target.closest("[data-plt-pedido]");
+    if (pd) {
+      pd.disabled = true;
+      try {
+        await api(`/api/plataforma/pedidos/${pd.dataset.pltPedido}`, { method: "POST", body: { acao: pd.dataset.acao } });
+        toast(pd.dataset.acao === "aprovar" ? "Plano liberado para a família." : "Pedido recusado.");
+        carregar();
+      } catch (e) { pd.disabled = false; toast(e.message, true); }
+      return;
+    }
     const b = ev.target.closest("[data-plt-salvar]");
     if (!b) return;
     const tr = b.closest("tr"), v = n => tr.querySelector(`[name=${n}]`).value;
@@ -60,6 +83,20 @@
       await api("/api/plataforma/config", { method: "PUT",
         body: { cadastro_aberto: f.cadastro_aberto.checked, dias_teste: Number(f.dias_teste.value) } });
       toast("Configuração salva.");
+    } catch (e) { toast(e.message, true); }
+  });
+
+  $("#plt-precos").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const f = ev.target, precos = {};
+    for (const el of f.querySelectorAll("[name^=preco_]")) {
+      const v = el.value.trim(), n = lerMoeda(v);
+      if (v && isNaN(n)) return toast("Preço inválido.", true);
+      precos[el.name.slice(6)] = v ? n : "";
+    }
+    try {
+      await api("/api/plataforma/config", { method: "PUT", body: { precos, contato: f.contato.value } });
+      toast("Preços e contato salvos.");
     } catch (e) { toast(e.message, true); }
   });
 

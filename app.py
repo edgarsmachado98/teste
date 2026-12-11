@@ -34,7 +34,7 @@ from carteira.tesouro import Tesouro  # noqa: E402
 from carteira import backup, compras_api, conferencia, licenca, notificacoes, planejamento_api  # noqa: E402
 from carteira.indices import NOMES as NOMES_INDICES, Indices  # noqa: E402
 from carteira.auth import ErroAcesso  # noqa: E402
-from carteira.plataforma import PLANOS, Plataforma, migrar_para_multi  # noqa: E402
+from carteira.plataforma import PLANOS, RECURSOS, Plataforma, migrar_para_multi  # noqa: E402
 from carteira.importacao import (ErroImportacao, analisar_extrato, conciliar_posicao,  # noqa: E402
                                  marcar_duplicados, mesclar_posicoes)
 from carteira.market import Mercado, MarketDataError, agora_brasilia, em_pregao, intervalo_pregao, modo_demo  # noqa: E402
@@ -173,7 +173,8 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
                       "cadastro", "auth_cadastro", "apresentacao"}
     # com o teste vencido ou a conta bloqueada, só dá para sair, ver a situação e baixar os próprios dados
     LIBERADAS_BLOQUEIO = {"api_eu", "auth_logout", "api_baixar_backup", "api_alterar_senha", "index",
-                          "api_plataforma", "api_plataforma_familia", "api_plataforma_config"}
+                          "api_plataforma", "api_plataforma_familia", "api_plataforma_config",
+                          "api_planos", "api_pedir_plano", "api_cancelar_pedido", "api_plataforma_pedido"}
 
     @app.before_request
     def verificar_sessao():
@@ -741,6 +742,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
             familias.append({**{k: f[k] for k in ("id", "nome", "plano", "status", "teste_ate", "criado_em", "usuarios", "email")},
                              "situacao": sit, "tamanho": os.path.getsize(caminho) if os.path.exists(caminho) else 0})
         return jsonify({"familias": familias, "config": plataforma.config(), "hoje": h,
+                        "pedidos": plataforma.pedidos_pendentes(),
                         "planos": [{"codigo": c, **p} for c, p in PLANOS.items()]})
 
     @app.patch("/api/plataforma/familias/<int:fid>")
@@ -761,10 +763,63 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         exigir_dono()
         d = request.get_json(silent=True) or {}
         try:
-            plataforma.salvar_config(d.get("cadastro_aberto"), d.get("dias_teste"))
+            plataforma.salvar_config(d.get("cadastro_aberto"), d.get("dias_teste"), d.get("precos"), d.get("contato"))
         except (ValueError, TypeError) as e:
-            return erro(str(e) if isinstance(e, ValueError) and "teste" in str(e) else "Valor inválido.")
+            return erro(str(e) if isinstance(e, ValueError) and ("teste" in str(e) or "Preço" in str(e)) else "Valor inválido.")
         return jsonify({"ok": True, "config": plataforma.config()})
+
+    @app.post("/api/plataforma/pedidos/<int:pid>")
+    def api_plataforma_pedido(pid):
+        exigir_dono()
+        acao = (request.get_json(silent=True) or {}).get("acao")
+        if acao not in ("aprovar", "recusar"):
+            return erro("Ação inválida.")
+        try:
+            p = plataforma.resolver_pedido(pid, acao == "aprovar")
+        except LookupError as e:
+            return erro(str(e), 404)
+        return jsonify({"ok": True, "familia_id": p["familia_id"], "plano": p["plano"]})
+
+    # ---------- Planos (a família vê o plano atual e pede a troca) ----------
+    def exigir_multi():
+        if not multi:
+            raise ErroAcesso("Página não encontrada.", 404)
+
+    @app.get("/api/planos")
+    def api_planos():
+        exigir_multi()
+        fid = db.FAMILIA.get()
+        cfg = plataforma.config()
+        f = plataforma.familia(fid)
+        planos = []
+        for codigo, p in PLANOS.items():
+            modulos = ["investimentos", *p["modulos"]]
+            planos.append({"codigo": codigo, "nome": p["nome"], "descricao": p["descricao"], "modulos": p["modulos"],
+                           "preco": cfg["precos"].get(codigo),
+                           "recursos": [{"modulo": m, "itens": RECURSOS[m]} for m in modulos]})
+        return jsonify({"assinatura": g.assinatura, "plano_contratado": f["plano"] if f else None,
+                        "planos": planos, "pedido": plataforma.pedido_pendente(fid), "contato": cfg["contato"],
+                        "pode_pedir": bool(g.usuario["admin"])})
+
+    @app.post("/api/planos/pedido")
+    def api_pedir_plano():
+        exigir_multi()
+        exigir_admin()
+        plano = (request.get_json(silent=True) or {}).get("plano")
+        if plano not in PLANOS:
+            return erro("Plano inválido.")
+        a = g.assinatura
+        if a["status"] == "ativa" and a["plano"] == plano:
+            return erro("Este já é o seu plano.", 409)
+        pid = plataforma.pedir_plano(db.FAMILIA.get(), plano, g.usuario["email"])
+        return jsonify({"ok": True, "id": pid}), 201
+
+    @app.delete("/api/planos/pedido")
+    def api_cancelar_pedido():
+        exigir_multi()
+        exigir_admin()
+        plataforma.cancelar_pedido(db.FAMILIA.get())
+        return jsonify({"ok": True})
 
     # ---------- Ativos ----------
     @app.get("/api/ativos")

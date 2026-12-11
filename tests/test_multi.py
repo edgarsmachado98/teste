@@ -181,3 +181,52 @@ def test_nome_da_familia_no_modo_multi(app_multi):
     assert a.put("/api/familia", json={"nome": "Família Souza Lima"}).status_code == 200
     plat = app_multi.config["plataforma"]
     assert [f["nome"] for f in plat.familias()] == ["Família Souza Lima"]
+
+
+def test_aba_planos_pedido_e_aprovacao(app_multi):
+    a = cadastrar(app_multi, "a@familia.com", "Família A")
+    dono = cadastrar(app_multi, "dono@prospera.com", "Família Dona")
+    assert dono.put("/api/plataforma/config", json={"precos": {"essencial": 19.9, "familia": 29.9, "completo": ""},
+                                                     "contato": "(51) 99999-0000"}).status_code == 200
+    p = a.get("/api/planos").get_json()
+    assert [x["codigo"] for x in p["planos"]] == ["essencial", "familia", "completo"]
+    assert [x["preco"] for x in p["planos"]] == [19.9, 29.9, None]
+    assert p["contato"] == "(51) 99999-0000" and p["pedido"] is None and p["pode_pedir"]
+    assert p["planos"][0]["recursos"][0]["modulo"] == "investimentos" and len(p["planos"][2]["recursos"]) == 3
+    # pede o plano Família; um novo pedido substitui o anterior
+    assert a.post("/api/planos/pedido", json={"plano": "completo"}).status_code == 201
+    assert a.post("/api/planos/pedido", json={"plano": "familia"}).status_code == 201
+    assert a.get("/api/planos").get_json()["pedido"]["plano"] == "familia"
+    pedidos = dono.get("/api/plataforma").get_json()["pedidos"]
+    assert len(pedidos) == 1 and pedidos[0]["familia"] == "Família A"
+    # só o dono aprova
+    assert a.post(f"/api/plataforma/pedidos/{pedidos[0]['id']}", json={"acao": "aprovar"}).status_code == 404
+    assert dono.post(f"/api/plataforma/pedidos/{pedidos[0]['id']}", json={"acao": "aprovar"}).status_code == 200
+    sit = a.get("/api/eu").get_json()["assinatura"]
+    assert sit["status"] == "ativa" and sit["plano"] == "familia" and sit["modulos"] == ["planejamento"]
+    assert a.get("/api/planos").get_json()["pedido"] is None
+    assert a.post("/api/planos/pedido", json={"plano": "familia"}).status_code == 409  # já é o plano
+    assert dono.post(f"/api/plataforma/pedidos/{pedidos[0]['id']}", json={"acao": "aprovar"}).status_code == 404
+
+
+def test_teste_vencido_ainda_pode_pedir_plano(app_multi):
+    import datetime as _dt
+    a = cadastrar(app_multi, "a@familia.com")
+    assert a.post("/api/usuarios", json={"email": "b@familia.com", "nome": "B", "senha": "senha-forte-1"}).status_code == 201
+    fid = a.get("/api/eu").get_json()["assinatura"]["familia_id"]
+    app_multi.config["plataforma"].atualizar_familia(fid, teste_ate=(_dt.date.today() - _dt.timedelta(days=1)).isoformat())
+    assert a.get("/api/ativos").status_code == 402
+    assert a.get("/api/planos").status_code == 200
+    assert a.post("/api/planos/pedido", json={"plano": "essencial"}).status_code == 201
+    assert a.delete("/api/planos/pedido").status_code == 200
+    assert a.get("/api/planos").get_json()["pedido"] is None
+    # usuário que não é administrador não pede
+    b = cliente(app_multi)
+    b.post("/auth/login", json={"email": "b@familia.com", "senha": "senha-forte-1"})
+    assert b.post("/api/planos/pedido", json={"plano": "essencial"}).status_code == 403
+
+
+def test_planos_nao_existe_no_modo_simples(tmp_path):
+    from tests.conftest import cliente_logado
+    app = create_app(str(tmp_path / "s.db"), sem_rede, secret_key="teste", fonte_bcb=sem_rede, multi=False)
+    assert cliente_logado(app).get("/api/planos").status_code == 404

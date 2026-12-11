@@ -31,6 +31,16 @@ CREATE TABLE IF NOT EXISTS config (
     chave TEXT PRIMARY KEY,
     valor TEXT
 );
+-- pedido de troca de plano feito pela família (o dono da plataforma aprova ou recusa)
+CREATE TABLE IF NOT EXISTS pedidos (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    familia_id  INTEGER NOT NULL REFERENCES familias(id) ON DELETE CASCADE,
+    plano       TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aprovado', 'recusado', 'cancelado')),
+    pedido_por  TEXT,
+    criado_em   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    resolvido_em TEXT
+);
 """
 
 PLANOS = {
@@ -39,9 +49,19 @@ PLANOS = {
     "completo": {"nome": "Família Completo", "modulos": ["planejamento", "compras"],
                  "descricao": "Família + lista de compras pelo menor preço das notas fiscais"},
 }
+# o que cada módulo traz (para a aba Planos)
+RECURSOS = {
+    "investimentos": ["Patrimônio e rentabilidade (CDI, IPCA, Ibovespa)", "Metas por classe e sugestão do próximo aporte",
+                      "Proventos e meta de renda mensal", "Renda fixa e Tesouro Direto",
+                      "Imposto de Renda: DARF e declaração", "Importação da B3"],
+    "planejamento": ["Receitas e despesas da família", "Orçamento por categoria", "Salários e reajustes",
+                     "Cartões: fatura em PDF ou OFX", "Objetivos e divisão das contas do casal"],
+    "compras": ["Nota fiscal pelo QR Code", "Histórico de preços por mercado", "Lista de compras pelo menor preço",
+                "Melhor dia da semana para comprar"],
+}
 PLANO_TESTE = "completo"  # no período de teste a família experimenta tudo
 STATUS = {"teste": "Em teste", "ativa": "Ativa", "bloqueada": "Bloqueada"}
-CONFIG_PADRAO = {"cadastro_aberto": "1", "dias_teste": "14"}
+CONFIG_PADRAO = {"cadastro_aberto": "1", "dias_teste": "14", "contato": ""}
 
 
 class Plataforma:
@@ -78,9 +98,29 @@ class Plataforma:
     def config(self):
         valores = dict(CONFIG_PADRAO)
         valores.update({r["chave"]: r["valor"] for r in self._consulta("SELECT chave, valor FROM config")})
-        return {"cadastro_aberto": valores["cadastro_aberto"] == "1", "dias_teste": int(valores["dias_teste"] or 14)}
+        precos = {}
+        for codigo in PLANOS:
+            try:
+                precos[codigo] = float(valores.get(f"preco_{codigo}")) if valores.get(f"preco_{codigo}") else None
+            except ValueError:
+                precos[codigo] = None
+        return {"cadastro_aberto": valores["cadastro_aberto"] == "1", "dias_teste": int(valores["dias_teste"] or 14),
+                "precos": precos, "contato": valores.get("contato") or ""}
 
-    def salvar_config(self, cadastro_aberto=None, dias_teste=None):
+    def salvar_config(self, cadastro_aberto=None, dias_teste=None, precos=None, contato=None):
+        if precos is not None:
+            for codigo, valor in precos.items():
+                if codigo not in PLANOS:
+                    continue
+                if valor in (None, ""):
+                    valor = ""
+                else:
+                    valor = float(valor)
+                    if valor < 0:
+                        raise ValueError("Preço inválido.")
+                self._gravar("INSERT OR REPLACE INTO config (chave, valor) VALUES (?, ?)", (f"preco_{codigo}", str(valor)))
+        if contato is not None:
+            self._gravar("INSERT OR REPLACE INTO config (chave, valor) VALUES ('contato', ?)", (str(contato).strip()[:200],))
         if cadastro_aberto is not None:
             self._gravar("INSERT OR REPLACE INTO config (chave, valor) VALUES ('cadastro_aberto', ?)",
                          ("1" if cadastro_aberto else "0",))
@@ -150,6 +190,40 @@ class Plataforma:
                 "plano_nome": PLANOS.get(plano, PLANOS["essencial"])["nome"],
                 "modulos": [] if bloqueado else list(PLANOS.get(plano, PLANOS["essencial"])["modulos"]),
                 "teste_ate": f["teste_ate"], "dias_restantes": dias, "expirado": expirado, "bloqueado": bloqueado}
+
+    # ---------------------------------------------------------------- pedidos de plano
+    def pedido_pendente(self, fid):
+        r = self._consulta("SELECT * FROM pedidos WHERE familia_id = ? AND status = 'pendente' ORDER BY id DESC LIMIT 1", (fid,))
+        return r[0] if r else None
+
+    def pedir_plano(self, fid, plano, email=None):
+        """Registra o pedido de troca de plano (um pendente por família: o novo substitui o anterior)."""
+        if plano not in PLANOS:
+            raise ValueError("Plano inválido.")
+        self._gravar("""UPDATE pedidos SET status = 'cancelado', resolvido_em = datetime('now', 'localtime')
+                        WHERE familia_id = ? AND status = 'pendente'""", (fid,))
+        return self._gravar("INSERT INTO pedidos (familia_id, plano, pedido_por) VALUES (?, ?, ?)", (fid, plano, email))
+
+    def cancelar_pedido(self, fid):
+        self._gravar("""UPDATE pedidos SET status = 'cancelado', resolvido_em = datetime('now', 'localtime')
+                        WHERE familia_id = ? AND status = 'pendente'""", (fid,))
+
+    def pedidos_pendentes(self):
+        return self._consulta("""SELECT p.*, f.nome AS familia, f.plano AS plano_atual, f.status AS status_familia
+                                 FROM pedidos p JOIN familias f ON f.id = p.familia_id
+                                 WHERE p.status = 'pendente' ORDER BY p.id""")
+
+    def resolver_pedido(self, pid, aprovar):
+        """Aprovar libera o plano na hora (família passa a ativa); recusar só encerra o pedido."""
+        r = self._consulta("SELECT * FROM pedidos WHERE id = ? AND status = 'pendente'", (pid,))
+        if not r:
+            raise LookupError("Pedido não encontrado ou já resolvido.")
+        p = r[0]
+        if aprovar:
+            self.atualizar_familia(p["familia_id"], plano=p["plano"], status="ativa")
+        self._gravar("UPDATE pedidos SET status = ?, resolvido_em = datetime('now', 'localtime') WHERE id = ?",
+                     ("aprovado" if aprovar else "recusado", pid))
+        return p
 
     # ---------------------------------------------------------------- e-mails de login
     def familia_do_email(self, email):

@@ -71,6 +71,7 @@
       </details>
       {% endif %}
       <div class="nav-rodape">
+      {% if assinatura %}<button data-tab="planos" data-titulo="Planos" data-sub="Seu plano, o que cada um inclui e troca de plano"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg><span>Planos</span></button>{% endif %}
       {% if dono %}<button data-tab="plataforma" data-titulo="Plataforma" data-sub="Famílias cadastradas, planos e período de teste"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg><span>Plataforma</span></button>{% endif %}
       <button data-tab="acessos" data-titulo="Acessos e conta" data-sub="Carteiras, permissões, usuários e senha"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Acessos e conta</span></button>
       </div>
@@ -83,6 +84,7 @@
       {% endif %}
       <span>Investimentos{% if "planejamento" in modulos %} · Planejamento{% endif %}{% if "compras" in modulos %} · Compras{% endif %}</span>
       <button type="button" class="selo-link" data-abrir-boas-vindas>Conhecer os módulos</button>
+      {% if assinatura %}<button type="button" class="selo-link" data-ir-planos>Ver os planos</button>{% endif %}
     </div>
     <div class="usuario-card">
       <span class="avatar" id="avatar"></span>
@@ -143,12 +145,10 @@
     <div class="painel">
       <h2 id="bloqueio-titulo">{{ "Seu período de teste terminou" if assinatura.expirado else "Acesso suspenso" }}</h2>
       <p>{% if assinatura.expirado %}Os dados da {{ nome_familia }} continuam guardados. Para continuar usando a Prospera,
-        fale com a gente para escolher um plano:{% else %}O acesso da {{ nome_familia }} está suspenso. Seus dados continuam guardados;
+        escolha um plano:{% else %}O acesso da {{ nome_familia }} está suspenso. Seus dados continuam guardados;
         fale com o suporte da Prospera.{% endif %}</p>
       {% if assinatura.expirado %}
-      <ul class="lista-planos">
-        {% for codigo, p in planos.items() %}<li><b>{{ p.nome }}</b><span>{{ p.descricao }}</span></li>{% endfor %}
-      </ul>
+      <div id="bloqueio-planos" class="bloqueio-planos"><p class="dica">Carregando os planos…</p></div>
       {% endif %}
       <div class="acoes">
         {% if usuario.admin %}<a class="btn secundario" href="/api/backup/baixar" style="text-decoration:none">Baixar meus dados</a>{% endif %}
@@ -666,8 +666,28 @@
   {% if "planejamento" in modulos %}{% include "planejamento.html" %}{% endif %}
   {% if "compras" in modulos %}{% include "compras.html" %}{% endif %}
 
+  {% if assinatura %}
+  <section id="tab-planos" class="tab">
+    <div id="planos-atual"></div>
+    <div class="planos-grade" id="planos-cards"></div>
+    <div class="painel planos-faq">
+      <h3>Dúvidas</h3>
+      <details><summary>Posso trocar de plano depois?</summary><p>Sim, quando quiser. A troca vale assim que for confirmada.</p></details>
+      <details><summary>O que acontece com os meus dados se eu mudar para um plano menor?</summary>
+        <p>Nada é apagado. Os módulos que saem do plano ficam escondidos e voltam com tudo se você mudar de novo.</p></details>
+      <details><summary>E quando o teste grátis termina?</summary>
+        <p>A família continua entrando e pode baixar os próprios dados, mas o uso fica pausado até escolher um plano.</p></details>
+    </div>
+  </section>
+  {% endif %}
+
   {% if dono %}
   <section id="tab-plataforma" class="tab">
+    <div class="painel" id="plt-pedidos-painel" hidden>
+      <h3>Pedidos de plano</h3>
+      <p class="dica">Famílias que escolheram um plano. Ao aprovar, o plano é liberado na hora e a família passa a ativa.</p>
+      <div class="rolagem"><table id="plt-pedidos"></table></div>
+    </div>
     <div class="cards" id="plt-cards"></div>
     <div class="painel">
       <h3>Famílias</h3>
@@ -679,6 +699,17 @@
       <form id="plt-config" class="form-linha">
         <label class="check"><input type="checkbox" name="cadastro_aberto"> Aceitar cadastro de novas famílias</label>
         <label>Dias de teste grátis <input type="number" name="dias_teste" min="1" max="365" style="width:90px"></label>
+        <button type="submit">Salvar</button>
+      </form>
+    </div>
+    <div class="painel">
+      <h3>Preços e contato</h3>
+      <p class="dica">Aparecem para as famílias na aba Planos. Deixe o preço vazio para mostrar “Consulte”.</p>
+      <form id="plt-precos" class="form-linha" autocomplete="off">
+        {% for codigo, p in planos.items() %}
+        <label>{{ p.nome }} (R$/mês) <input name="preco_{{ codigo }}" data-moeda inputmode="decimal" placeholder="Consulte"></label>
+        {% endfor %}
+        <label class="largo">Contato para pagamento <input name="contato" maxlength="200" placeholder="WhatsApp ou e-mail"></label>
         <button type="submit">Salvar</button>
       </form>
     </div>
@@ -826,6 +857,7 @@
 <script src="{{ url_for('static', filename='boas_vindas.js', v=versao) }}"></script>
 {% if "planejamento" in modulos %}<script src="{{ url_for('static', filename='cadastro_receitas.js', v=versao) }}"></script>{% endif %}
 {% if dono %}<script src="{{ url_for('static', filename='plataforma.js', v=versao) }}"></script>{% endif %}
+{% if assinatura %}<script src="{{ url_for('static', filename='planos.js', v=versao) }}"></script>{% endif %}
 {% if assinatura and assinatura.bloqueado %}<script>
 document.getElementById("btn-sair-bloqueio").addEventListener("click", async () => {
   await fetch("/auth/logout", { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => {});

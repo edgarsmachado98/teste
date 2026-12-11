@@ -323,6 +323,11 @@
     render();
   });
 
+  // fechar com Esc (ou clicando fora) vale como "Agora não" até o próximo login
+  dlg.addEventListener("close", () => {
+    if (st && st.passo !== "pronto") { try { sessionStorage.setItem(ESCONDER_SESSAO, "1"); } catch (e) {} }
+  });
+
   // ---------------------------------------------------------------- abrir
   async function carregar() {
     info = await api("/api/plan/primeiro-acesso");
