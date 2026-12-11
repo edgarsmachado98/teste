@@ -2,6 +2,7 @@
 import bisect
 import datetime as dt
 import hashlib
+import hmac
 from collections import defaultdict
 import io
 import json
@@ -34,7 +35,8 @@ from carteira.tesouro import Tesouro  # noqa: E402
 from carteira import backup, compras_api, conferencia, licenca, notificacoes, planejamento_api  # noqa: E402
 from carteira.indices import NOMES as NOMES_INDICES, Indices  # noqa: E402
 from carteira.auth import ErroAcesso  # noqa: E402
-from carteira.plataforma import PLANOS, RECURSOS, Plataforma, migrar_para_multi  # noqa: E402
+from carteira.plataforma import PLANOS, RECURSOS, Plataforma, migrar_para_multi, tolerancia_dias  # noqa: E402
+from carteira import pagamentos  # noqa: E402
 from carteira.importacao import (ErroImportacao, analisar_extrato, conciliar_posicao,  # noqa: E402
                                  marcar_duplicados, mesclar_posicoes)
 from carteira.market import Mercado, MarketDataError, agora_brasilia, em_pregao, intervalo_pregao, modo_demo  # noqa: E402
@@ -104,7 +106,8 @@ def donos_da_plataforma():
     return {e.strip().lower() for e in os.environ.get("PROSPERA_DONOS", "").replace(";", ",").split(",") if e.strip()}
 
 
-def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None, fonte_tesouro=None, multi=None):
+def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None, fonte_tesouro=None, multi=None,
+               gateway=None):
     app = Flask(__name__)
     versao_inicio = versao_codigo()  # se os arquivos mudarem com o programa aberto, ele avisa para reiniciar
     app.secret_key = secret_key or chave_secreta(db_path)
@@ -170,17 +173,18 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
 
     # ---------- Autenticação ----------
     ROTAS_PUBLICAS = {"login", "auth_login", "auth_setup", "static", "manifest", "service_worker",
-                      "cadastro", "auth_cadastro", "apresentacao"}
+                      "cadastro", "auth_cadastro", "apresentacao", "api_pagamentos_aviso"}
     # com o teste vencido ou a conta bloqueada, só dá para sair, ver a situação e baixar os próprios dados
     LIBERADAS_BLOQUEIO = {"api_eu", "auth_logout", "api_baixar_backup", "api_alterar_senha", "index",
                           "api_plataforma", "api_plataforma_familia", "api_plataforma_config",
-                          "api_planos", "api_pedir_plano", "api_cancelar_pedido", "api_plataforma_pedido"}
+                          "api_planos", "api_pedir_plano", "api_cancelar_pedido", "api_plataforma_pedido",
+                          "api_assinar", "api_pagamento_pix", "api_pagamento_status", "api_cancelar_assinatura"}
 
     @app.before_request
     def verificar_sessao():
         # Proteção CSRF: requisições que alteram dados precisam do cabeçalho enviado pelo fetch
         # da própria aplicação (formulários de outros sites não conseguem enviá-lo).
-        if request.method not in ("GET", "HEAD", "OPTIONS") and \
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.endpoint != "api_pagamentos_aviso" and \
                 request.headers.get("X-Requested-With") != "fetch":
             return erro("Requisição inválida.", 403)
         g.usuario, g.assinatura = None, None
@@ -207,6 +211,8 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
                 and request.endpoint not in LIBERADAS_BLOQUEIO and request.endpoint not in ROTAS_PUBLICAS:
             msg = ("O período de teste terminou. Escolha um plano para continuar usando a Prospera; "
                    "seus dados estão guardados." if g.assinatura["expirado"]
+                   else "A mensalidade está em aberto. Pague na aba Planos para continuar; seus dados estão guardados."
+                   if g.assinatura.get("inadimplente")
                    else "O acesso desta família está suspenso. Fale com o suporte da Prospera.")
             return erro(msg, 402)
 
@@ -739,10 +745,12 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         for f in plataforma.familias():
             sit = plataforma.situacao(f["id"], h)
             caminho = plataforma.caminho(f)
-            familias.append({**{k: f[k] for k in ("id", "nome", "plano", "status", "teste_ate", "criado_em", "usuarios", "email")},
+            familias.append({**{k: f[k] for k in ("id", "nome", "plano", "status", "teste_ate", "criado_em", "usuarios", "email",
+                                                  "pago_ate")},
                              "situacao": sit, "tamanho": os.path.getsize(caminho) if os.path.exists(caminho) else 0})
         return jsonify({"familias": familias, "config": plataforma.config(), "hoje": h,
                         "pedidos": plataforma.pedidos_pendentes(),
+                        "pagamentos": plataforma.pagamentos(None, 30), "automatico": pagamento_automatico(),
                         "planos": [{"codigo": c, **p} for c, p in PLANOS.items()]})
 
     @app.patch("/api/plataforma/familias/<int:fid>")
@@ -797,9 +805,145 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
             planos.append({"codigo": codigo, "nome": p["nome"], "descricao": p["descricao"], "modulos": p["modulos"],
                            "preco": cfg["precos"].get(codigo),
                            "recursos": [{"modulo": m, "itens": RECURSOS[m]} for m in modulos]})
+        assin = plataforma.assinatura_ativa(fid)
+        aberto = plataforma.pagamento_em_aberto(fid) if assin or plataforma.pagamentos(fid, 1) else None
         return jsonify({"assinatura": g.assinatura, "plano_contratado": f["plano"] if f else None,
                         "planos": planos, "pedido": plataforma.pedido_pendente(fid), "contato": cfg["contato"],
-                        "pode_pedir": bool(g.usuario["admin"])})
+                        "pode_pedir": bool(g.usuario["admin"]), "automatico": pagamento_automatico(),
+                        "formas": pagamentos.FORMAS, "precisa_cpf": not (f and f["cliente_gateway"]),
+                        "assinatura_gateway": {"plano": assin["plano"], "forma": assin["forma"], "valor": assin["valor"]}
+                        if assin else None,
+                        "em_aberto": publico_pagamento(aberto) if aberto else None,
+                        "historico": [publico_pagamento(p) for p in plataforma.pagamentos(fid, 12)],
+                        "tolerancia": tolerancia_dias()})
+
+    # ---------- Pagamento automático (Asaas): Pix com QR Code e cartão ----------
+    asaas = pagamentos.Asaas(gateway) if gateway else pagamentos.Asaas()
+
+    def pagamento_automatico():
+        return bool(multi and (gateway or pagamentos.configurado()))
+
+    def publico_pagamento(p):
+        return {"id": p["id"], "valor": p["valor"], "vencimento": p["vencimento"], "status": p["status"],
+                "pago": p["status"] in ("RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"), "forma": p["forma"],
+                "pago_em": p["pago_em"], "plano": p["plano"], "fatura_url": p["fatura_url"]}
+
+    def do_pagamento(pid):
+        p = plataforma.pagamento(pid)
+        if p is None or p["familia_id"] != db.FAMILIA.get():
+            raise ErroAcesso("Cobrança não encontrada.", 404)
+        return p
+
+    def resposta_cobranca(p):
+        out = {"pagamento": publico_pagamento(p)}
+        if p["forma"] == "PIX" and p["status"] in ("PENDING", "OVERDUE"):
+            out["pix"] = asaas.pix(p["id"])
+        return out
+
+    @app.post("/api/pagamentos/assinar")
+    def api_assinar():
+        """Escolhe (ou troca) o plano pagando pelo Asaas: devolve o QR Code do Pix ou o link do cartão."""
+        exigir_multi()
+        exigir_admin()
+        if not pagamento_automatico():
+            return erro("O pagamento automático não está ligado. Use “Escolher este plano”.", 409)
+        d = request.get_json(silent=True) or {}
+        plano, forma = d.get("plano"), d.get("forma") or "PIX"
+        if plano not in PLANOS:
+            return erro("Plano inválido.")
+        if forma not in pagamentos.FORMAS:
+            return erro("Forma de pagamento inválida.")
+        preco = plataforma.config()["precos"].get(plano)
+        if not preco:
+            return erro("Este plano ainda não tem preço. Fale com o suporte da Prospera.", 409)
+        fid = db.FAMILIA.get()
+        f = plataforma.familia(fid)
+        descricao = f"Prospera · plano {PLANOS[plano]['nome']}"
+        try:
+            cliente = f["cliente_gateway"]
+            if not cliente:
+                if not pagamentos.cpf_valido(d.get("cpf")):
+                    return erro("Informe um CPF válido: o Asaas exige o CPF de quem paga.")
+                cliente = asaas.criar_cliente(g.usuario["nome"], d["cpf"], g.usuario["email"], f"familia-{fid}")
+                plataforma.salvar_cliente_gateway(fid, cliente)
+            assin = plataforma.assinatura_ativa(fid)
+            if assin:
+                asaas.atualizar_assinatura(assin["id"], forma, preco, descricao)
+                sid = assin["id"]
+            else:
+                sid = asaas.criar_assinatura(cliente, forma, preco, hoje(), descricao, f"familia-{fid}")["id"]
+            plataforma.registrar_assinatura(sid, fid, plano, forma, preco)
+            if f["status"] == "ativa" and f["pago_ate"] and hoje() <= f["pago_ate"]:
+                plataforma.atualizar_familia(fid, plano=plano)  # já está em dia: o plano novo vale agora
+            for c in asaas.cobrancas_da_assinatura(sid):
+                plataforma.registrar_pagamento(c, hoje())
+            plataforma.cancelar_pedido(fid)
+            aberto = plataforma.pagamento_em_aberto(fid)
+            if aberto is None:
+                return jsonify({"ok": True, "sem_cobranca": True,
+                                "mensagem": "Plano alterado. O novo valor vale a partir da próxima mensalidade."})
+            return jsonify({"ok": True, **resposta_cobranca(aberto)}), 201
+        except pagamentos.ErroPagamento as e:
+            return erro(str(e), 502)
+
+    @app.get("/api/pagamentos/<pid>/pix")
+    def api_pagamento_pix(pid):
+        exigir_multi()
+        p = do_pagamento(pid)
+        try:
+            return jsonify(resposta_cobranca(p))
+        except pagamentos.ErroPagamento as e:
+            return erro(str(e), 502)
+
+    @app.get("/api/pagamentos/<pid>/status")
+    def api_pagamento_status(pid):
+        """A tela do QR Code pergunta de tempos em tempos se o Pix já caiu."""
+        exigir_multi()
+        p = do_pagamento(pid)
+        if p["status"] not in pagamentos_pagos():
+            try:  # o aviso do Asaas pode demorar (ou não estar configurado): confere direto
+                plataforma.registrar_pagamento(asaas.cobranca(pid), hoje())
+                p = plataforma.pagamento(pid)
+            except pagamentos.ErroPagamento:
+                pass
+        sit = plataforma.situacao(db.FAMILIA.get(), hoje())
+        return jsonify({"pagamento": publico_pagamento(p), "assinatura": sit})
+
+    def pagamentos_pagos():
+        return ("RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH")
+
+    @app.post("/api/pagamentos/cancelar")
+    def api_cancelar_assinatura():
+        exigir_multi()
+        exigir_admin()
+        fid = db.FAMILIA.get()
+        assin = plataforma.assinatura_ativa(fid)
+        if assin is None:
+            return erro("Não há assinatura ativa.", 404)
+        try:
+            asaas.cancelar_assinatura(assin["id"])
+        except pagamentos.ErroPagamento as e:
+            return erro(str(e), 502)
+        plataforma.encerrar_assinatura(assin["id"])
+        return jsonify({"ok": True, "pago_ate": plataforma.familia(fid)["pago_ate"]})
+
+    @app.post("/api/pagamentos/aviso")
+    def api_pagamentos_aviso():
+        """Webhook do Asaas: cobrança criada, paga, vencida, estornada..."""
+        if not multi:
+            return erro("Não encontrado.", 404)
+        esperado = os.environ.get("ASAAS_WEBHOOK_TOKEN", "")
+        recebido = request.headers.get("asaas-access-token", "")
+        if not esperado or not hmac.compare_digest(esperado, recebido):
+            return erro("Token inválido.", 401)
+        d = request.get_json(silent=True) or {}
+        evento, pay = d.get("event"), d.get("payment")
+        if evento in pagamentos.EVENTOS_PAGAMENTO and isinstance(pay, dict) and pay.get("id"):
+            if plataforma.evento_novo(d.get("id")):
+                if evento == "PAYMENT_DELETED":
+                    pay = {**pay, "status": "DELETED"}
+                plataforma.registrar_pagamento(pay, hoje())
+        return jsonify({"ok": True})
 
     @app.post("/api/planos/pedido")
     def api_pedir_plano():

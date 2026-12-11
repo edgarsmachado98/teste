@@ -1847,3 +1847,37 @@ button.card.card-link:active { transform: translateY(1px); }
   .planos-grade, .bloqueio-grade { grid-template-columns: 1fr; }
   .planos-contato { text-align: left; }
 }
+
+/* ---------- Pagamento (Pix com QR Code e cartão) ---------- */
+.dlg-pagar { width: min(520px, calc(100% - 32px)); }
+.pg-caixa h2 small { font-size: .9rem; color: var(--suave); font-weight: 500; margin-left: 2px; }
+.pg-centro { text-align: center; justify-items: center; }
+.pg-centro .dica { margin-left: auto; margin-right: auto; max-width: 400px; }
+.pg-formas { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.pg-formas legend { font-weight: 600; font-size: .9rem; margin-bottom: 8px; }
+.pg-forma { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--borda); border-radius: 12px; cursor: pointer; background: var(--painel-2); }
+.pg-forma:has(input:checked) { border: 2px solid var(--primaria); padding: 13px; background: var(--painel); }
+.pg-forma input { accent-color: var(--primaria); }
+.pg-forma b { display: block; }
+.pg-forma small { color: var(--texto-2); font-size: .8rem; line-height: 1.4; }
+.pg-forma-ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--primaria-suave); color: var(--primaria); flex: none; }
+.pg-forma-ic .icone { width: 20px; height: 20px; }
+.pg-cpf { display: grid; gap: 5px; font-size: .84rem; color: var(--texto-2); font-weight: 500; }
+.pg-cpf input { height: 42px; font-size: 1rem; letter-spacing: .04em; }
+.pg-cpf small { font-weight: 400; }
+.pg-seguro { margin: -8px 30px 20px; font-size: .75rem; color: var(--suave); text-align: center; }
+.pg-qr { width: 230px; height: 230px; image-rendering: pixelated; background: #fff; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); }
+.pg-copia { display: flex; gap: 8px; width: 100%; max-width: 420px; }
+.pg-copia input { flex: 1; min-width: 0; height: 40px; font-family: ui-monospace, monospace; font-size: .78rem; color: var(--texto-2); }
+.pg-aguardando { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 0; font-size: .86rem; color: var(--texto-2); }
+.pg-pulso { width: 10px; height: 10px; border-radius: 50%; background: var(--acento); animation: pg-pulso 1.2s ease-in-out infinite; }
+@keyframes pg-pulso { 0%, 100% { opacity: .3; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+.planos-pedido.atraso { background: color-mix(in srgb, var(--acento) 16%, var(--painel)); border-color: color-mix(in srgb, var(--acento) 50%, var(--borda)); }
+.planos-assinatura { margin-bottom: 16px; }
+.planos-assin-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.planos-assin-topo h3 { margin: 0 0 6px; }
+.planos-assin-topo p { margin: 0 0 4px; }
+.planos-historico a { color: var(--primaria); font-weight: 600; }
+.aviso-teste.atraso { justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 860px) { .dlg-pagar { width: 100%; max-width: none; } }
+.plt-auto { margin: 0 0 14px; font-size: .86rem; color: var(--texto-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

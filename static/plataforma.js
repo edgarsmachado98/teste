@@ -7,6 +7,8 @@
 
   function situacao(f) {
     const s = f.situacao;
+    if (s.inadimplente) return `<span class="plt-selo bloqueada">Pausada · não pagou</span>`;
+    if (s.em_atraso) return `<span class="plt-selo teste">Mensalidade vencida</span>`;
     if (s.expirado) return `<span class="plt-selo bloqueada">Teste vencido</span>`;
     if (s.status === "teste") return `<span class="plt-selo teste">Teste · ${s.dias_restantes} dia${s.dias_restantes === 1 ? "" : "s"}</span>`;
     return `<span class="plt-selo ${s.status}">${STATUS[s.status]}</span>`;
@@ -24,13 +26,14 @@
       ["Pedidos de plano", (dados.pedidos || []).length],
     ].map(([r, v]) => `<div class="card"><div class="rotulo">${r}</div><div class="valor">${v}</div></div>`).join("");
     const planos = dados.planos.map(p => [p.codigo, p.nome]);
-    $("#plt-familias").innerHTML = `<thead><tr><th>Família</th><th>Contato</th><th>Desde</th><th>Situação</th>
+    $("#plt-familias").innerHTML = `<thead><tr><th>Família</th><th>Contato</th><th>Desde</th><th>Situação</th><th>Pago até</th>
       <th>Plano</th><th>Status</th><th>Teste até</th><th>Dados</th><th></th></tr></thead><tbody>` +
       fs.map(f => `<tr data-fid="${f.id}">
         <td><b>${esc(f.nome)}</b><span class="dica"> · ${f.usuarios} usuário${f.usuarios === 1 ? "" : "s"}</span></td>
         <td>${esc(f.email || "—")}</td>
         <td>${data(f.criado_em.slice(0, 10))}</td>
         <td>${situacao(f)}</td>
+        <td>${f.pago_ate ? data(f.pago_ate) : f.status === "ativa" ? '<span class="dica">liberado</span>' : "—"}</td>
         <td><select name="plano">${planos.map(([c, n]) => `<option value="${c}" ${c === f.plano ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td>
         <td><select name="status">${Object.entries(STATUS).map(([c, n]) => `<option value="${c}" ${c === f.status ? "selected" : ""}>${n}</option>`).join("")}</select></td>
         <td><input type="date" name="teste_ate" value="${f.teste_ate || ""}"></td>
@@ -44,6 +47,19 @@
     Object.entries(dados.config.precos).forEach(([c, v]) => { if (fp[`preco_${c}`]) fp[`preco_${c}`].value = v == null ? "" : fmtMoeda(v); });
     fp.contato.value = dados.config.contato || "";
     const nomePlano = Object.fromEntries(planos);
+    const pags = dados.pagamentos || [];
+    const ST = { PENDING: ["teste", "Em aberto"], OVERDUE: ["bloqueada", "Vencida"], RECEIVED: ["ativa", "Paga"],
+      CONFIRMED: ["ativa", "Paga"], RECEIVED_IN_CASH: ["ativa", "Paga"], REFUNDED: ["bloqueada", "Estornada"], DELETED: ["", "Cancelada"] };
+    $("#plt-auto").innerHTML = dados.automatico
+      ? `<span class="plt-selo ativa">Pagamento automático ligado (Asaas)</span> As famílias assinam e pagam sozinhas na aba Planos.`
+      : `<span class="plt-selo teste">Pagamento automático desligado</span> Configure o Asaas no .env (veja HOSPEDAGEM.md). Até lá, as famílias enviam pedidos que você aprova.`;
+    $("#plt-pagamentos").innerHTML = pags.length ? `<thead><tr><th>Família</th><th>Plano</th><th>Valor</th><th>Forma</th><th>Vencimento</th><th>Pago em</th><th>Situação</th></tr></thead><tbody>` +
+      pags.map(p => `<tr><td><b>${esc(p.familia)}</b></td><td>${esc(nomePlano[p.plano] || p.plano || "")}</td>
+        <td>${Number(p.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
+        <td>${p.forma === "PIX" ? "Pix" : p.forma === "CREDIT_CARD" ? "Cartão" : esc(p.forma || "")}</td>
+        <td>${data(p.vencimento)}</td><td>${p.pago_em ? data(p.pago_em.slice(0, 10)) : "—"}</td>
+        <td><span class="plt-selo ${(ST[p.status] || [""])[0]}">${(ST[p.status] || ["", p.status])[1]}</span></td></tr>`).join("") + "</tbody>"
+      : `<tbody><tr><td class="dica">Nenhum pagamento ainda.</td></tr></tbody>`;
     const ped = dados.pedidos || [];
     $("#plt-pedidos-painel").hidden = !ped.length;
     $("#plt-pedidos").innerHTML = `<thead><tr><th>Família</th><th>Pediu</th><th>Plano hoje</th><th>Quem pediu</th><th>Quando</th><th></th></tr></thead><tbody>` +

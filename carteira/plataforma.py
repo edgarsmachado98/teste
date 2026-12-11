@@ -41,7 +41,56 @@ CREATE TABLE IF NOT EXISTS pedidos (
     criado_em   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     resolvido_em TEXT
 );
+-- assinatura no intermediador de pagamento (Asaas): qual família e qual plano
+CREATE TABLE IF NOT EXISTS assinaturas_gateway (
+    id          TEXT PRIMARY KEY,               -- sub_...
+    familia_id  INTEGER NOT NULL REFERENCES familias(id) ON DELETE CASCADE,
+    plano       TEXT NOT NULL,
+    forma       TEXT NOT NULL,                  -- PIX | CREDIT_CARD
+    valor       REAL NOT NULL,
+    ativa       INTEGER NOT NULL DEFAULT 1,
+    criado_em   TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- cada mensalidade cobrada (espelho do intermediador)
+CREATE TABLE IF NOT EXISTS pagamentos (
+    id          TEXT PRIMARY KEY,               -- pay_...
+    familia_id  INTEGER NOT NULL REFERENCES familias(id) ON DELETE CASCADE,
+    assinatura  TEXT,
+    plano       TEXT,
+    valor       REAL NOT NULL,
+    forma       TEXT,
+    status      TEXT NOT NULL,                  -- PENDING, RECEIVED, CONFIRMED, OVERDUE, REFUNDED...
+    vencimento  TEXT,
+    pago_em     TEXT,
+    fatura_url  TEXT,
+    atualizado_em TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- avisos (webhooks) já processados: o intermediador pode reenviar o mesmo aviso
+CREATE TABLE IF NOT EXISTS eventos_gateway (
+    id          TEXT PRIMARY KEY,
+    recebido_em TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
 """
+
+# colunas acrescentadas depois da primeira versão (bancos antigos ganham na abertura)
+COLUNAS_FAMILIAS = {"pago_ate": "TEXT", "cliente_gateway": "TEXT"}
+PAGO = ("RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH")
+
+
+def somar_mes(iso, meses=1):
+    """AAAA-MM-DD + n meses (dia 31 vira o último dia do mês)."""
+    d = dt.date.fromisoformat(iso)
+    m = d.month - 1 + meses
+    ano, mes = d.year + m // 12, m % 12 + 1
+    import calendar
+    return dt.date(ano, mes, min(d.day, calendar.monthrange(ano, mes)[1])).isoformat()
+
+
+def tolerancia_dias():
+    try:
+        return max(0, int(os.environ.get("PROSPERA_TOLERANCIA_DIAS", "5")))
+    except ValueError:
+        return 5
 
 PLANOS = {
     "essencial": {"nome": "Essencial", "modulos": [], "descricao": "Investimentos, proventos e Imposto de Renda"},
@@ -71,6 +120,10 @@ class Plataforma:
         self.path = os.path.join(self.pasta, "plataforma.db")
         with self._abrir() as c:
             c.executescript(ESQUEMA)
+            existentes = {r[1] for r in c.execute("PRAGMA table_info(familias)")}
+            for col, tipo in COLUNAS_FAMILIAS.items():
+                if col not in existentes:
+                    c.execute(f"ALTER TABLE familias ADD COLUMN {col} {tipo}")
 
     def _abrir(self):
         c = sqlite3.connect(self.path, timeout=15)
@@ -162,7 +215,7 @@ class Plataforma:
             c.close()
         return fid
 
-    def atualizar_familia(self, fid, nome=None, plano=None, status=None, teste_ate=None):
+    def atualizar_familia(self, fid, nome=None, plano=None, status=None, teste_ate=None, pago_ate=False):
         f = self.familia(fid)
         if f is None:
             raise LookupError("Família não encontrada.")
@@ -172,9 +225,12 @@ class Plataforma:
             raise ValueError("Situação inválida.")
         if teste_ate:
             dt.date.fromisoformat(teste_ate)  # valida
-        self._gravar("UPDATE familias SET nome = ?, plano = ?, status = ?, teste_ate = ? WHERE id = ?",
+        if pago_ate:
+            dt.date.fromisoformat(pago_ate)
+        self._gravar("UPDATE familias SET nome = ?, plano = ?, status = ?, teste_ate = ?, pago_ate = ? WHERE id = ?",
                      ((nome or f["nome"]).strip()[:80], plano or f["plano"], status or f["status"],
-                      teste_ate if teste_ate is not None else f["teste_ate"], fid))
+                      teste_ate if teste_ate is not None else f["teste_ate"],
+                      f["pago_ate"] if pago_ate is False else (pago_ate or None), fid))
 
     def situacao(self, fid, hoje):
         """Plano, módulos liberados e se o uso está bloqueado (teste vencido ou conta bloqueada)."""
@@ -182,14 +238,20 @@ class Plataforma:
         if f is None:
             return None
         expirado = f["status"] == "teste" and bool(f["teste_ate"]) and hoje > f["teste_ate"]
-        bloqueado = f["status"] == "bloqueada" or expirado
+        # assinatura paga pelo intermediador: vale até "pago_ate" + alguns dias de tolerância
+        pago_ate = f.get("pago_ate")
+        limite = (dt.date.fromisoformat(pago_ate) + dt.timedelta(days=tolerancia_dias())).isoformat() if pago_ate else None
+        em_atraso = f["status"] == "ativa" and bool(pago_ate) and hoje > pago_ate
+        inadimplente = em_atraso and hoje > limite
+        bloqueado = f["status"] == "bloqueada" or expirado or inadimplente
         plano = PLANO_TESTE if f["status"] == "teste" else f["plano"]
         dias = (dt.date.fromisoformat(f["teste_ate"]) - dt.date.fromisoformat(hoje)).days \
             if f["status"] == "teste" and f["teste_ate"] else None
         return {"familia_id": fid, "familia": f["nome"], "status": f["status"], "plano": plano,
                 "plano_nome": PLANOS.get(plano, PLANOS["essencial"])["nome"],
                 "modulos": [] if bloqueado else list(PLANOS.get(plano, PLANOS["essencial"])["modulos"]),
-                "teste_ate": f["teste_ate"], "dias_restantes": dias, "expirado": expirado, "bloqueado": bloqueado}
+                "teste_ate": f["teste_ate"], "dias_restantes": dias, "expirado": expirado, "bloqueado": bloqueado,
+                "pago_ate": pago_ate, "em_atraso": em_atraso, "inadimplente": inadimplente, "pausa_em": limite}
 
     # ---------------------------------------------------------------- pedidos de plano
     def pedido_pendente(self, fid):
@@ -219,11 +281,91 @@ class Plataforma:
         if not r:
             raise LookupError("Pedido não encontrado ou já resolvido.")
         p = r[0]
-        if aprovar:
-            self.atualizar_familia(p["familia_id"], plano=p["plano"], status="ativa")
+        if aprovar:  # liberação manual: sem data de vencimento (o dono controla)
+            self.atualizar_familia(p["familia_id"], plano=p["plano"], status="ativa", pago_ate=None)
         self._gravar("UPDATE pedidos SET status = ?, resolvido_em = datetime('now', 'localtime') WHERE id = ?",
                      ("aprovado" if aprovar else "recusado", pid))
         return p
+
+    # ---------------------------------------------------------------- pagamento automático (intermediador)
+    def salvar_cliente_gateway(self, fid, cliente):
+        self._gravar("UPDATE familias SET cliente_gateway = ? WHERE id = ?", (cliente, fid))
+
+    def assinatura_ativa(self, fid):
+        r = self._consulta("SELECT * FROM assinaturas_gateway WHERE familia_id = ? AND ativa = 1 ORDER BY criado_em DESC LIMIT 1", (fid,))
+        return r[0] if r else None
+
+    def registrar_assinatura(self, sid, fid, plano, forma, valor):
+        self._gravar("UPDATE assinaturas_gateway SET ativa = 0 WHERE familia_id = ? AND id <> ?", (fid, sid))
+        self._gravar("""INSERT INTO assinaturas_gateway (id, familia_id, plano, forma, valor) VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET plano = excluded.plano, forma = excluded.forma,
+                        valor = excluded.valor, ativa = 1""", (sid, fid, plano, forma, valor))
+
+    def encerrar_assinatura(self, sid):
+        self._gravar("UPDATE assinaturas_gateway SET ativa = 0 WHERE id = ?", (sid,))
+
+    def assinatura(self, sid):
+        r = self._consulta("SELECT * FROM assinaturas_gateway WHERE id = ?", (sid,))
+        return r[0] if r else None
+
+    def pagamento(self, pid):
+        r = self._consulta("SELECT * FROM pagamentos WHERE id = ?", (pid,))
+        return r[0] if r else None
+
+    def pagamentos(self, fid=None, limite=30):
+        if fid is None:
+            return self._consulta("""SELECT p.*, f.nome AS familia FROM pagamentos p JOIN familias f ON f.id = p.familia_id
+                                     ORDER BY p.atualizado_em DESC LIMIT ?""", (limite,))
+        return self._consulta("SELECT * FROM pagamentos WHERE familia_id = ? ORDER BY vencimento DESC, atualizado_em DESC LIMIT ?",
+                              (fid, limite))
+
+    def pagamento_em_aberto(self, fid):
+        r = self._consulta("""SELECT * FROM pagamentos WHERE familia_id = ? AND status IN ('PENDING', 'OVERDUE')
+                              ORDER BY vencimento LIMIT 1""", (fid,))
+        return r[0] if r else None
+
+    def evento_novo(self, eid):
+        """True na primeira vez que o aviso chega (e o marca como processado)."""
+        if not eid:
+            return True
+        c = self._abrir()
+        try:
+            cur = c.execute("INSERT OR IGNORE INTO eventos_gateway (id) VALUES (?)", (eid,))
+            c.commit()
+            return cur.rowcount == 1
+        finally:
+            c.close()
+
+    def registrar_pagamento(self, pay, hoje):
+        """Atualiza o espelho de uma cobrança do intermediador e, se foi paga, estende o "pago até".
+
+        pay: o objeto "payment" do Asaas. Retorna a família afetada (ou None se a cobrança não é nossa).
+        Idempotente: o mesmo pagamento confirmado duas vezes só conta uma vez.
+        """
+        sid = pay.get("subscription")
+        assin = self.assinatura(sid) if sid else None
+        anterior = self.pagamento(pay["id"])
+        fid = (assin or {}).get("familia_id") or (anterior or {}).get("familia_id")
+        if fid is None:
+            return None
+        plano = (anterior or {}).get("plano") or (assin or {}).get("plano")
+        status = pay.get("status") or "PENDING"
+        pago_agora = status in PAGO and not (anterior and anterior["status"] in PAGO)
+        pago_em = pay.get("clientPaymentDate") or pay.get("paymentDate") or pay.get("confirmedDate") or (hoje if status in PAGO else None)
+        self._gravar("""INSERT INTO pagamentos (id, familia_id, assinatura, plano, valor, forma, status, vencimento, pago_em, fatura_url,
+                        atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+                        ON CONFLICT(id) DO UPDATE SET status = excluded.status, valor = excluded.valor, forma = excluded.forma,
+                        vencimento = excluded.vencimento, pago_em = COALESCE(excluded.pago_em, pagamentos.pago_em),
+                        fatura_url = COALESCE(excluded.fatura_url, pagamentos.fatura_url), atualizado_em = excluded.atualizado_em""",
+                     (pay["id"], fid, sid, plano, float(pay.get("value") or 0), pay.get("billingType"), status,
+                      pay.get("dueDate"), pago_em if status in PAGO else None, pay.get("invoiceUrl")))
+        if pago_agora:
+            f = self.familia(fid)
+            # o período pago começa no vencimento (ou onde o anterior termina; no teste, depois do teste)
+            base = max(x for x in (pay.get("dueDate") or hoje, f["pago_ate"] or "",
+                                   f["teste_ate"] if f["status"] == "teste" and f["teste_ate"] else "") if x)
+            self.atualizar_familia(fid, plano=(assin or {}).get("plano") or plano, status="ativa", pago_ate=somar_mes(base))
+        return fid
 
     # ---------------------------------------------------------------- e-mails de login
     def familia_do_email(self, email):

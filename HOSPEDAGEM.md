@@ -173,6 +173,39 @@ Onde ficam os arquivos, dentro de `dados/`: `plataforma.db` (cadastro das famíl
 `familias/fN.db` (dados de cada família nova), `backups/fN` (cópias diárias de cada família).
 Os alertas do Telegram configurados no `.env` só são enviados para a família do administrador.
 
+### Cobrança automática pelo Asaas (Pix e cartão)
+
+Com o Asaas ligado, a família escolhe o plano na aba **Planos**, paga por **Pix** (QR Code ou copia
+e cola) ou **cartão de crédito** (digitado na página segura do Asaas) e o plano é liberado sozinho
+assim que o pagamento cai. Todo mês o Asaas gera a nova cobrança e manda por e-mail. Se a
+mensalidade atrasar, a família vê um aviso; passados os dias de tolerância (5, por padrão), o
+acesso fica bloqueado até pagar. Dá para abrir a conta no Asaas como pessoa física (CPF).
+
+1. Crie uma conta de testes em <https://sandbox.asaas.com> e pegue a chave em
+   **Integrações > Chaves de API**.
+2. No `.env` do servidor (nunca no GitHub):
+   ```
+   ASAAS_API_KEY=a-chave-que-o-asaas-mostrou
+   ASAAS_URL=https://api-sandbox.asaas.com/v3
+   ASAAS_WEBHOOK_TOKEN=uma-senha-longa-que-voce-inventa
+   ```
+3. No Asaas, **Integrações > Webhooks > Adicionar**:
+   - URL: `https://seu-dominio/api/pagamentos/aviso`
+   - Token de autenticação: o mesmo `ASAAS_WEBHOOK_TOKEN`
+   - Versão da API v3, envio **sequencial**, e marque os eventos de **Cobranças**
+     (criada, confirmada, recebida, vencida, removida, estornada).
+4. `docker compose up -d`. Na aba **Plataforma**, preencha os preços dos planos: só planos com
+   preço podem ser assinados. O selo "Pagamento automático ligado (Asaas)" aparece no topo.
+5. Teste: entre com uma família de teste, assine um plano por Pix e, no painel do sandbox, abra a
+   cobrança e use **Confirmar recebimento**. Em poucos segundos o plano aparece liberado.
+6. Tudo certo? Crie a conta de produção em <https://www.asaas.com>, troque `ASAAS_API_KEY` pela
+   chave de produção, `ASAAS_URL=https://api.asaas.com/v3`, cadastre o webhook de novo na conta
+   de produção e rode `docker compose up -d`.
+
+Os dias de teste que sobram continuam valendo: o primeiro mês pago começa depois do teste. Se a
+família cancelar a assinatura, o acesso continua até o fim do mês já pago. A Prospera não guarda
+o CPF nem os dados do cartão; eles ficam só no Asaas.
+
 ## Se não abrir
 
 | O que acontece | O que fazer |

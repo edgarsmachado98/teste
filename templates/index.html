@@ -140,14 +140,21 @@
       (até {{ assinatura.teste_ate[8:10] }}/{{ assinatura.teste_ate[5:7] }}). Tudo liberado até lá.</span>
   </div>
   {% endif %}
+  {% if assinatura and assinatura.em_atraso and not assinatura.bloqueado %}
+  <div class="aviso-teste atraso" role="status">
+    <span>A mensalidade venceu em {{ assinatura.pago_ate[8:10] }}/{{ assinatura.pago_ate[5:7] }}. Pague até
+      <strong>{{ assinatura.pausa_em[8:10] }}/{{ assinatura.pausa_em[5:7] }}</strong> para continuar usando.</span>
+    <button type="button" class="btn btn-pequeno" data-ir-planos>Pagar agora</button>
+  </div>
+  {% endif %}
   {% if assinatura and assinatura.bloqueado %}
   <div class="tela-bloqueio" role="alertdialog" aria-labelledby="bloqueio-titulo">
     <div class="painel">
-      <h2 id="bloqueio-titulo">{{ "Seu período de teste terminou" if assinatura.expirado else "Acesso suspenso" }}</h2>
-      <p>{% if assinatura.expirado %}Os dados da {{ nome_familia }} continuam guardados. Para continuar usando a Prospera,
+      <h2 id="bloqueio-titulo">{{ "Seu período de teste terminou" if assinatura.expirado else ("Mensalidade em aberto" if assinatura.inadimplente else "Acesso suspenso") }}</h2>
+      <p>{% if assinatura.inadimplente %}Os dados da {{ nome_familia }} continuam guardados. Pague a mensalidade para liberar o uso na hora:{% elif assinatura.expirado %}Os dados da {{ nome_familia }} continuam guardados. Para continuar usando a Prospera,
         escolha um plano:{% else %}O acesso da {{ nome_familia }} está suspenso. Seus dados continuam guardados;
         fale com o suporte da Prospera.{% endif %}</p>
-      {% if assinatura.expirado %}
+      {% if assinatura.expirado or assinatura.inadimplente %}
       <div id="bloqueio-planos" class="bloqueio-planos"><p class="dica">Carregando os planos…</p></div>
       {% endif %}
       <div class="acoes">
@@ -670,6 +677,7 @@
   <section id="tab-planos" class="tab">
     <div id="planos-atual"></div>
     <div class="planos-grade" id="planos-cards"></div>
+    <div id="planos-assinatura"></div>
     <div class="painel planos-faq">
       <h3>Dúvidas</h3>
       <details><summary>Posso trocar de plano depois?</summary><p>Sim, quando quiser. A troca vale assim que for confirmada.</p></details>
@@ -683,6 +691,7 @@
 
   {% if dono %}
   <section id="tab-plataforma" class="tab">
+    <p class="plt-auto" id="plt-auto"></p>
     <div class="painel" id="plt-pedidos-painel" hidden>
       <h3>Pedidos de plano</h3>
       <p class="dica">Famílias que escolheram um plano. Ao aprovar, o plano é liberado na hora e a família passa a ativa.</p>
@@ -701,6 +710,11 @@
         <label>Dias de teste grátis <input type="number" name="dias_teste" min="1" max="365" style="width:90px"></label>
         <button type="submit">Salvar</button>
       </form>
+    </div>
+    <div class="painel">
+      <h3>Pagamentos</h3>
+      <p class="dica">Mensalidades cobradas pelo Asaas, das mais recentes para as mais antigas.</p>
+      <div class="rolagem"><table id="plt-pagamentos"></table></div>
     </div>
     <div class="painel">
       <h3>Preços e contato</h3>
@@ -840,6 +854,7 @@
   <button type="button" class="secundario fechar-novo" data-fechar-novo>Fechar</button>
 </dialog>
 <dialog id="dlg-boas-vindas" class="dlg-bv" aria-labelledby="bv-titulo"></dialog>
+{% if assinatura %}<dialog id="dlg-pagar" class="dlg-bv dlg-pagar" aria-labelledby="pg-titulo"></dialog>{% endif %}
 {% if "planejamento" in modulos %}<dialog id="dlg-receitas" class="dlg-bv dlg-rc" aria-labelledby="rc-titulo"></dialog>{% endif %}
 <dialog id="dlg-ativo" class="folha-ativo" aria-labelledby="dlg-ativo-titulo">
   <div class="fa-alca" aria-hidden="true"></div>
