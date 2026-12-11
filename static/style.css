@@ -1796,3 +1796,5 @@ button.card.card-link:active { transform: translateY(1px); }
   .rc-outra .rc-desc { grid-column: auto; order: 0; }
   .rc-outra .rc-remover { position: absolute; top: 2px; right: 4px; margin: 0; order: 0; grid-column: auto; }
 }
+.sidebar .marca small { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#form-nome-familia { justify-content: flex-start; } #form-nome-familia label { flex: 0 1 380px; } #form-nome-familia input { width: 100% !important; }

@@ -1799,6 +1799,20 @@ $("#btn-sair").addEventListener("click", async () => {
 let usuariosCache = [];
 let carteiraAcessos = null;
 
+$("#form-nome-familia")?.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target;
+  try {
+    const r = await api("/api/familia", { method: "PUT", body: { nome: f.nome.value } });
+    f.nome.value = r.familia;
+    window.NOME_FAMILIA = r.familia;
+    $("#marca-familia").textContent = r.familia;
+    $("#marca-familia").title = r.familia;
+    document.dispatchEvent(new CustomEvent("familia-renomeada", { detail: r.familia }));
+    toast("Nome da família salvo.");
+  } catch (e) { toast(e.message, true); }
+});
+
 async function carregarAcessos() {
   await carregarCarteiras();
   carregarBackup();

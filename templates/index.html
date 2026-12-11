@@ -20,7 +20,7 @@
   <aside class="sidebar" id="sidebar">
     <div class="marca">
       <span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f7a5a"/><rect x="9" y="22" width="5" height="9" rx="1.5" fill="#bfe6d6"/><rect x="17.5" y="16" width="5" height="15" rx="1.5" fill="#e7f3ee"/><rect x="26" y="10" width="5" height="21" rx="1.5" fill="#d4a640"/><path d="M8 17 L18 11 L24 14 L32 7" stroke="#d4a640" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      <div><strong>Prospera</strong><small>finanças da família</small></div>
+      <div><strong>Prospera</strong><small id="marca-familia" title="{{ nome_familia }}">{{ nome_familia }}</small></div>
     </div>
     <div class="bloco-carteira">
       <label for="sel-carteira">Carteira</label>
@@ -142,8 +142,8 @@
   <div class="tela-bloqueio" role="alertdialog" aria-labelledby="bloqueio-titulo">
     <div class="painel">
       <h2 id="bloqueio-titulo">{{ "Seu período de teste terminou" if assinatura.expirado else "Acesso suspenso" }}</h2>
-      <p>{% if assinatura.expirado %}Os dados da {{ assinatura.familia }} continuam guardados. Para continuar usando a Prospera,
-        fale com a gente para escolher um plano:{% else %}O acesso da {{ assinatura.familia }} está suspenso. Seus dados continuam guardados;
+      <p>{% if assinatura.expirado %}Os dados da {{ nome_familia }} continuam guardados. Para continuar usando a Prospera,
+        fale com a gente para escolher um plano:{% else %}O acesso da {{ nome_familia }} está suspenso. Seus dados continuam guardados;
         fale com o suporte da Prospera.{% endif %}</p>
       {% if assinatura.expirado %}
       <ul class="lista-planos">
@@ -686,6 +686,16 @@
   {% endif %}
 
   <section id="tab-acessos" class="tab">
+    {% if usuario.admin %}
+    <div class="painel" id="painel-familia">
+      <h3>Nome da família</h3>
+      <p class="dica">Aparece no menu, no Início e para todos que usam a Prospera com você.</p>
+      <form id="form-nome-familia" class="form-linha" autocomplete="off">
+        <label class="largo">Nome <input name="nome" required minlength="2" maxlength="60" value="{{ nome_familia }}" placeholder="Ex.: Família Machado"></label>
+        <button type="submit">Salvar</button>
+      </form>
+    </div>
+    {% endif %}
     <div class="painel" id="painel-carteiras">
       <h3>Carteiras</h3>
       <div class="rolagem"><table id="tabela-carteiras"></table></div>
@@ -804,7 +814,7 @@
   <div class="fa-alca" aria-hidden="true"></div>
   <div id="dlg-ativo-corpo"></div>
 </dialog>
-<script>window.USUARIO = {{ usuario|tojson }}; window.CLASSES = {{ classes|tojson }}; window.TIPOS_PROVENTO = {{ tipos_provento|tojson }};</script>
+<script>window.USUARIO = {{ usuario|tojson }}; window.CLASSES = {{ classes|tojson }}; window.TIPOS_PROVENTO = {{ tipos_provento|tojson }}; window.NOME_FAMILIA = {{ nome_familia|tojson }};</script>
 <script src="{{ url_for('static', filename='app.js', v=versao) }}"></script>
 {% if "planejamento" in modulos or "compras" in modulos %}<script src="{{ url_for('static', filename='leitor_qr.js', v=versao) }}"></script>{% endif %}
 {% if "planejamento" in modulos %}<script src="{{ url_for('static', filename='planejamento.js', v=versao) }}"></script>{% endif %}

@@ -173,3 +173,11 @@ def test_apresentacao_publica(app_multi, tmp_path):
     assert s.get("/").headers["Location"].endswith("/login")
     pagina = s.get("/conheca").get_data(as_text=True)
     assert "teste grátis" not in pagina and 'id="planos"' not in pagina and "Entrar" in pagina
+
+
+def test_nome_da_familia_no_modo_multi(app_multi):
+    a = cadastrar(app_multi, "a@familia.com", "Família Souza")
+    assert a.get("/api/eu").get_json()["familia"] == "Família Souza"
+    assert a.put("/api/familia", json={"nome": "Família Souza Lima"}).status_code == 200
+    plat = app_multi.config["plataforma"]
+    assert [f["nome"] for f in plat.familias()] == ["Família Souza Lima"]

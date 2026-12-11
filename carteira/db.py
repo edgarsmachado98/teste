@@ -158,6 +158,12 @@ CREATE TABLE IF NOT EXISTS precos_meta (
     atualizado  TEXT NOT NULL,
     fonte       TEXT NOT NULL
 );
+
+-- Preferências da família (nome da família...)
+CREATE TABLE IF NOT EXISTS preferencias (
+    chave TEXT PRIMARY KEY,
+    valor TEXT
+);
 """
 
 

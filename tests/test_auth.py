@@ -198,3 +198,18 @@ def test_zerar_dados_da_carteira(novo_app):
     assert com_carteira(edgar, c_edgar).get("/api/carteira").get_json()["ativos"] == []
     # a outra carteira continua intacta
     assert len(com_carteira(eliandra, c_eli).get("/api/aportes").get_json()) == 1
+
+
+def test_nome_da_familia(novo_app):
+    app = novo_app(lambda t: [])
+    c = cliente_logado(app)
+    assert c.get("/api/eu").get_json()["familia"] == "Família Machado"  # sobrenome do administrador
+    assert c.put("/api/familia", json={"nome": "  Família   Silva Machado "}).get_json()["familia"] == "Família Silva Machado"
+    assert c.get("/api/eu").get_json()["familia"] == "Família Silva Machado"
+    assert "Família Silva Machado" in c.get("/").get_data(as_text=True)
+    assert c.put("/api/familia", json={"nome": "x"}).status_code == 400
+    # só o administrador muda
+    c.post("/api/usuarios", json={"email": "eli@exemplo.com", "nome": "Eliandra", "senha": "senha-eli-1234"})
+    outro = cliente_logado(app, "eli@exemplo.com", "senha-eli-1234")
+    assert outro.put("/api/familia", json={"nome": "Outra"}).status_code == 403
+    assert outro.get("/api/eu").get_json()["familia"] == "Família Silva Machado"

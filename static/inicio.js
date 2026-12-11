@@ -93,7 +93,7 @@
     document.querySelector("#inicio-ola").textContent = `${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}${nome ? ", " + nome : ""}`;
     document.querySelector("#inicio-mes").textContent =
       `Resumo de ${MESES[hoje.getMonth()]} de ${hoje.getFullYear()}` +
-      (carteiraAtual === FAMILIA ? " · família toda" : "");
+      (carteiraAtual === FAMILIA ? ` · ${window.NOME_FAMILIA || "família toda"}` : "");
     document.querySelector("#inicio-atalhos").innerHTML = htmlAcoes(ACOES);
 
     const [cart, res] = await Promise.all([

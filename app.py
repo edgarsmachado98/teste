@@ -383,9 +383,34 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         session.clear()
         return jsonify({"ok": True})
 
+    # ---------- Nome da família ----------
+    def nome_familia():
+        """Nome escolhido pela família; sem escolha, "Família <sobrenome do administrador>"."""
+        row = conn.execute("SELECT valor FROM preferencias WHERE chave = 'nome_familia'").fetchone()
+        if row and row["valor"]:
+            return row["valor"]
+        if multi and g.get("assinatura"):
+            return g.assinatura["familia"]
+        adm = conn.execute("SELECT nome FROM usuarios WHERE admin = 1 AND ativo = 1 ORDER BY id LIMIT 1").fetchone()
+        partes = (adm["nome"] if adm else "").split()
+        return f"Família {partes[-1]}" if partes else "Minha família"
+
+    @app.put("/api/familia")
+    def api_nome_familia():
+        exigir_admin()
+        nome = " ".join(str((request.get_json(silent=True) or {}).get("nome") or "").split())
+        if not 2 <= len(nome) <= 60:
+            return erro("O nome da família deve ter de 2 a 60 caracteres.")
+        conn.execute("INSERT INTO preferencias (chave, valor) VALUES ('nome_familia', ?) "
+                     "ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", (nome,))
+        conn.commit()
+        if multi:  # o painel da plataforma mostra o mesmo nome
+            plataforma.atualizar_familia(db.FAMILIA.get(), nome=nome)
+        return jsonify({"ok": True, "familia": nome})
+
     @app.get("/api/eu")
     def api_eu():
-        return jsonify({"usuario": auth.publico(g.usuario),
+        return jsonify({"usuario": auth.publico(g.usuario), "familia": nome_familia(),
                         "carteiras": auth.carteiras_do_usuario(conn, g.usuario),
                         "modulos": licenca.descrever(),
                         "assinatura": g.assinatura, "dono": eh_dono(),
@@ -697,6 +722,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
                                tipos_provento=portfolio.TIPOS_PROVENTO, demo=modo_demo(),
                                usuario=auth.publico(g.usuario), modulos=licenca.modulos_ativos(),
                                versao=versao_inicio, dono=eh_dono(), assinatura=g.assinatura,
+                               nome_familia=nome_familia(),
                                planos=PLANOS)
 
     # ---------- Plataforma (multi-tenant): painel do dono ----------

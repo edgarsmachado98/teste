@@ -54,7 +54,7 @@
     dlg.innerHTML = `
       <div class="bv-topo">
         <span class="bv-logo" aria-hidden="true"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#0f7a5a"/><rect x="9" y="22" width="5" height="9" rx="1.5" fill="#bfe6d6"/><rect x="17.5" y="16" width="5" height="15" rx="1.5" fill="#e7f3ee"/><rect x="26" y="10" width="5" height="21" rx="1.5" fill="#d4a640"/><path d="M8 17 L18 11 L24 14 L32 7" stroke="#d4a640" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <p class="bv-sobre">Bem-vindo à Prospera${plano ? ` · ${plano}` : ""}</p>
+        <p class="bv-sobre">Bem-vindo à Prospera${window.NOME_FAMILIA ? ` · ${esc(window.NOME_FAMILIA)}` : ""}${plano ? ` · ${plano}` : ""}</p>
         <h2 id="bv-titulo">${nome ? `Olá, ${esc(nome)}!` : "Olá!"} Vamos organizar o dinheiro da família.</h2>
         <p class="bv-lead">A Prospera é dividida em módulos que usam os mesmos dados. Escolha por onde começar —
           cada passo abre a tela certa. Dá para voltar aqui pelo menu, em <b>Conhecer os módulos</b>.</p>
