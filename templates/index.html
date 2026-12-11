@@ -82,6 +82,7 @@
       <b>{{ "Plano Família Completo" if modulos|length >= 2 else "Plano Família" }}</b>
       {% endif %}
       <span>Investimentos{% if "planejamento" in modulos %} · Planejamento{% endif %}{% if "compras" in modulos %} · Compras{% endif %}</span>
+      <button type="button" class="selo-link" data-abrir-boas-vindas>Conhecer os módulos</button>
     </div>
     <div class="usuario-card">
       <span class="avatar" id="avatar"></span>
@@ -797,6 +798,7 @@
   <div class="atalhos" id="novo-opcoes"></div>
   <button type="button" class="secundario fechar-novo" data-fechar-novo>Fechar</button>
 </dialog>
+<dialog id="dlg-boas-vindas" class="dlg-bv" aria-labelledby="bv-titulo"></dialog>
 <dialog id="dlg-ativo" class="folha-ativo" aria-labelledby="dlg-ativo-titulo">
   <div class="fa-alca" aria-hidden="true"></div>
   <div id="dlg-ativo-corpo"></div>
@@ -809,6 +811,8 @@
 {% if "compras" in modulos %}<script src="{{ url_for('static', filename='compras.js', v=versao) }}"></script>{% endif %}
 <script>window.MODULOS = {{ modulos|list|tojson }};</script>
 <script src="{{ url_for('static', filename='inicio.js', v=versao) }}"></script>
+<script>window.ASSINATURA = {{ assinatura|tojson }};</script>
+<script src="{{ url_for('static', filename='boas_vindas.js', v=versao) }}"></script>
 {% if dono %}<script src="{{ url_for('static', filename='plataforma.js', v=versao) }}"></script>{% endif %}
 {% if assinatura and assinatura.bloqueado %}<script>
 document.getElementById("btn-sair-bloqueio").addEventListener("click", async () => {

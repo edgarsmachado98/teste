@@ -170,7 +170,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
 
     # ---------- Autenticação ----------
     ROTAS_PUBLICAS = {"login", "auth_login", "auth_setup", "static", "manifest", "service_worker",
-                      "cadastro", "auth_cadastro"}
+                      "cadastro", "auth_cadastro", "apresentacao"}
     # com o teste vencido ou a conta bloqueada, só dá para sair, ver a situação e baixar os próprios dados
     LIBERADAS_BLOQUEIO = {"api_eu", "auth_logout", "api_baixar_backup", "api_alterar_senha", "index",
                           "api_plataforma", "api_plataforma_familia", "api_plataforma_config"}
@@ -200,7 +200,8 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         if g.usuario is None and request.endpoint not in ROTAS_PUBLICAS:
             if request.path.startswith("/api/"):
                 return erro("Faça login para continuar.", 401)
-            return redirect(url_for("login"))
+            # no modo multi, quem chega pelo endereço principal conhece a Prospera antes de entrar
+            return redirect(url_for("apresentacao" if multi and request.path == "/" else "login"))
         if g.usuario is not None and g.assinatura and g.assinatura["bloqueado"] \
                 and request.endpoint not in LIBERADAS_BLOQUEIO and request.endpoint not in ROTAS_PUBLICAS:
             msg = ("O período de teste terminou. Escolha um plano para continuar usando a Prospera; "
@@ -279,6 +280,13 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
             return render_template("login.html", configurar=False, demo=modo_demo(), modo="login",
                                    cadastro_aberto=plataforma.config()["cadastro_aberto"])
         return render_template("login.html", configurar=not auth.existe_usuario(conn), demo=modo_demo(), modo="login")
+
+    @app.get("/conheca")
+    def apresentacao():
+        """Página pública de apresentação: o que a Prospera faz, os módulos e os planos."""
+        cfg = plataforma.config() if multi else {"cadastro_aberto": False, "dias_teste": 14}
+        return render_template("apresentacao.html", multi=multi, cadastro_aberto=cfg["cadastro_aberto"],
+                               dias_teste=cfg["dias_teste"], planos=PLANOS, logado=g.usuario is not None)
 
     @app.get("/cadastro")
     def cadastro():

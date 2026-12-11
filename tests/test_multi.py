@@ -159,3 +159,17 @@ def test_sem_familia_na_requisicao_nao_abre_banco(app_multi):
     db.FAMILIA.set(None)
     with pytest.raises(RuntimeError):
         app_multi.config["conn"].execute("SELECT 1")
+
+
+def test_apresentacao_publica(app_multi, tmp_path):
+    c = cliente(app_multi)
+    r = c.get("/")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/conheca")
+    pagina = c.get("/conheca").get_data(as_text=True)
+    assert "Começar o teste grátis" in pagina and "Família Completo" in pagina and "Compras" in pagina
+    # no modo de uma família só, a página existe mas sem cadastro nem planos
+    simples = create_app(str(tmp_path / "s.db"), sem_rede, secret_key="teste", fonte_bcb=sem_rede, multi=False)
+    s = cliente(simples)
+    assert s.get("/").headers["Location"].endswith("/login")
+    pagina = s.get("/conheca").get_data(as_text=True)
+    assert "teste grátis" not in pagina and 'id="planos"' not in pagina and "Entrar" in pagina

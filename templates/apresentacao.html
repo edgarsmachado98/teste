@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prospera · finanças da família</title>
+  <meta name="description" content="Orçamento do mês, investimentos e lista de compras da família em um só lugar.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0f2a22">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <script>try { var t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='tema.js') }}" defer></script>
+</head>
+{% set logo %}<span class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0f7a5a"/><rect x="9" y="22" width="5" height="9" rx="1.5" fill="#bfe6d6"/><rect x="17.5" y="16" width="5" height="15" rx="1.5" fill="#e7f3ee"/><rect x="26" y="10" width="5" height="21" rx="1.5" fill="#d4a640"/><path d="M8 17 L18 11 L24 14 L32 7" stroke="#d4a640" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>{% endset %}
+{% set chamada %}{% if logado %}<a class="btn ap-btn-grande" href="/">Abrir a Prospera</a>{% elif multi and cadastro_aberto %}<a class="btn ap-btn-grande" href="{{ url_for('cadastro') }}">Começar o teste grátis</a>{% else %}<a class="btn ap-btn-grande" href="{{ url_for('login') }}">Entrar</a>{% endif %}{% endset %}
+<body class="pagina-ap">
+  <header class="ap-topo">
+    <div class="ap-largura ap-topo-linha">
+      <a class="marca" href="{{ url_for('apresentacao') }}">{{ logo }}<div><strong>Prospera</strong><small>finanças da família</small></div></a>
+      <nav class="ap-links" aria-label="Seções">
+        <a href="#modulos">Módulos</a>
+        {% if multi %}<a href="#planos">Planos</a>{% endif %}
+        <a href="#seguranca">Segurança</a>
+      </nav>
+      <div class="ap-topo-acoes">
+        {% if logado %}<a class="btn" href="/">Abrir</a>{% else %}
+        <a class="btn secundario" href="{{ url_for('login') }}">Entrar</a>
+        {% if multi and cadastro_aberto %}<a class="btn ap-so-largo" href="{{ url_for('cadastro') }}">Criar conta</a>{% endif %}{% endif %}
+        <button type="button" class="btn-icone btn-tema" id="btn-tema" title="Mudar o tema" aria-label="Mudar o tema">
+          <svg class="icone ic-lua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+          <svg class="icone ic-sol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Boas-vindas -->
+    <section class="ap-heroi">
+      <div class="ap-largura ap-heroi-grade">
+        <div>
+          <p class="ap-sobretitulo">Bem-vindo à Prospera</p>
+          <h1>O dinheiro da família, <em>organizado</em> e no caminho da prosperidade.</h1>
+          <p class="ap-lead">Orçamento do mês, cartões, salários, investimentos e até a lista do mercado — tudo no mesmo
+            lugar, para o casal decidir junto e ver o patrimônio crescer.</p>
+          <div class="ap-chamada">
+            {{ chamada }}
+            <a class="ap-link-seta" href="#modulos">Conhecer os módulos ↓</a>
+          </div>
+          {% if multi and cadastro_aberto and not logado %}<p class="ap-nota">{{ dias_teste }} dias grátis com tudo liberado · sem cartão de crédito</p>{% endif %}
+        </div>
+        <div class="ap-tela" aria-hidden="true">
+          <div class="ap-tela-topo"><i></i><i></i><i></i></div>
+          <div class="ap-tela-corpo">
+            <p class="ap-mini-rotulo">Dezembro</p>
+            <div class="ap-mini-cards">
+              <div class="ap-mini-card escuro"><small>Patrimônio</small><b>R$ 248.300</b><span class="pos">+1,2% no mês</span></div>
+              <div class="ap-mini-card"><small>Sobra do mês</small><b>R$ 3.450</b><span>18% da renda</span></div>
+            </div>
+            <div class="ap-mini-grafico">
+              {% for h in [34, 40, 38, 47, 52, 50, 58, 63, 61, 70, 76, 82] %}<span style="height: {{ h }}%"></span>{% endfor %}
+            </div>
+            <div class="ap-mini-linha"><span>Orçamento usado</span><div class="ap-barra"><i style="width: 72%"></i></div><b>72%</b></div>
+            <div class="ap-mini-linha"><span>Meta: reserva</span><div class="ap-barra ouro"><i style="width: 58%"></i></div><b>58%</b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Como funciona -->
+    <section class="ap-secao ap-passos">
+      <div class="ap-largura">
+        <h2>Como funciona</h2>
+        <ol class="ap-tres">
+          <li><i>1</i><b>Crie a conta da família</b><span>Você convida o cônjuge; cada um com o próprio login e permissões.</span></li>
+          <li><i>2</i><b>Traga o que já existe</b><span>Importe extratos da B3, faturas do cartão em PDF e notas fiscais pelo QR Code.</span></li>
+          <li><i>3</i><b>Acompanhe e decida</b><span>O Início mostra o mês, o patrimônio e o que precisa de atenção, no computador e no celular.</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Módulos -->
+    <section class="ap-secao" id="modulos">
+      <div class="ap-largura">
+        <p class="ap-sobretitulo">Os módulos</p>
+        <h2>Três módulos que conversam entre si</h2>
+        <p class="ap-lead estreito">Comece pelo que mais importa para a sua família. Os módulos usam os mesmos dados: o que você
+          gasta no mercado aparece no orçamento, e o que sobra no mês vira aporte.</p>
+
+        <article class="ap-modulo">
+          <div class="ap-modulo-texto">
+            <span class="ap-selo-modulo inv">Investimentos</span>
+            <h3>Patrimônio, proventos e Imposto de Renda sem planilha</h3>
+            <ul class="ap-lista">
+              <li>Patrimônio e rentabilidade comparados ao CDI, IPCA e Ibovespa</li>
+              <li>Metas por classe de ativo e sugestão de <b>onde fazer o próximo aporte</b></li>
+              <li>Proventos recebidos e a receber, com a meta de renda mensal</li>
+              <li>Renda fixa e Tesouro Direto com o valor atualizado</li>
+              <li>Imposto de Renda: DARF do mês e os dados prontos para a declaração</li>
+              <li>Importação das posições e negociações da B3</li>
+            </ul>
+          </div>
+          <div class="ap-ilustra" aria-hidden="true">
+            <p class="ap-mini-rotulo">Diversificação</p>
+            <div class="ap-mini-linha"><span>Ações</span><div class="ap-barra"><i style="width: 38%"></i></div><b>38%</b></div>
+            <div class="ap-mini-linha"><span>FIIs</span><div class="ap-barra"><i style="width: 27%"></i></div><b>27%</b></div>
+            <div class="ap-mini-linha"><span>Renda fixa</span><div class="ap-barra"><i style="width: 35%"></i></div><b>35%</b></div>
+            <div class="ap-dica-card"><small>Próximo aporte sugerido</small><b>FIIs · R$ 1.200</b><span>abaixo da meta de 30%</span></div>
+          </div>
+        </article>
+
+        <article class="ap-modulo invertido">
+          <div class="ap-modulo-texto">
+            <span class="ap-selo-modulo plan">Planejamento</span>
+            <h3>O mês da família sob controle, do salário à fatura</h3>
+            <ul class="ap-lista">
+              <li>Receitas e despesas por categoria, com orçamento de cada uma</li>
+              <li>Salários e holerites de cada pessoa da família</li>
+              <li>Cartões: importe a <b>fatura em PDF ou OFX</b> e veja as parcelas futuras</li>
+              <li>Objetivos (reserva, viagem, carro) com quanto guardar por mês</li>
+              <li>Resumo do mês: quanto entrou, quanto saiu e quanto sobrou</li>
+            </ul>
+          </div>
+          <div class="ap-ilustra" aria-hidden="true">
+            <p class="ap-mini-rotulo">Orçamento de dezembro</p>
+            <div class="ap-mini-linha"><span>Mercado</span><div class="ap-barra alerta"><i style="width: 86%"></i></div><b>86%</b></div>
+            <div class="ap-mini-linha"><span>Casa</span><div class="ap-barra"><i style="width: 64%"></i></div><b>64%</b></div>
+            <div class="ap-mini-linha"><span>Lazer</span><div class="ap-barra"><i style="width: 40%"></i></div><b>40%</b></div>
+            <div class="ap-dica-card"><small>Fatura do cartão · vence dia 16</small><b>R$ 2.101,36</b><span>3 parcelas continuam em janeiro</span></div>
+          </div>
+        </article>
+
+        <article class="ap-modulo">
+          <div class="ap-modulo-texto">
+            <span class="ap-selo-modulo cmp">Compras</span>
+            <h3>A lista do mercado pelo menor preço, com base nas suas notas</h3>
+            <ul class="ap-lista">
+              <li>Leia a nota fiscal pelo QR Code: os itens e preços entram sozinhos</li>
+              <li>Histórico de preço de cada produto, em cada mercado</li>
+              <li>Lista de compras que mostra <b>onde está mais barato</b></li>
+              <li>O <b>melhor dia da semana</b> para comprar carne, frutas e verduras</li>
+              <li>O gasto da nota já entra no orçamento do mês</li>
+            </ul>
+          </div>
+          <div class="ap-ilustra" aria-hidden="true">
+            <p class="ap-mini-rotulo">Lista de compras</p>
+            <div class="ap-item-lista"><span>Arroz 5 kg</span><b>R$ 24,90</b><small>Mercado do Bairro</small></div>
+            <div class="ap-item-lista"><span>Patinho kg</span><b>R$ 39,90</b><small>compre na quarta · −9%</small></div>
+            <div class="ap-item-lista"><span>Banana kg</span><b>R$ 5,49</b><small>compre na segunda · −12%</small></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    {% if multi %}
+    <!-- Planos -->
+    <section class="ap-secao ap-fundo" id="planos">
+      <div class="ap-largura">
+        <p class="ap-sobretitulo">Planos</p>
+        <h2>Escolha até onde a Prospera vai com a sua família</h2>
+        {% if cadastro_aberto %}<p class="ap-lead estreito">Todo cadastro começa com {{ dias_teste }} dias de teste com tudo liberado.
+          Depois, a família escolhe o plano — os dados continuam os mesmos.</p>{% endif %}
+        <div class="ap-planos">
+          {% for codigo, p in planos.items() %}
+          <div class="ap-plano{% if codigo == 'completo' %} destaque{% endif %}">
+            {% if codigo == 'completo' %}<span class="ap-fita">Mais completo</span>{% endif %}
+            <h3>{{ p.nome }}</h3>
+            <p>{{ p.descricao }}</p>
+            <ul class="ap-lista curta">
+              <li>Investimentos</li>
+              <li class="{{ '' if 'planejamento' in p.modulos else 'fora' }}">Planejamento</li>
+              <li class="{{ '' if 'compras' in p.modulos else 'fora' }}">Compras</li>
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Segurança -->
+    <section class="ap-secao" id="seguranca">
+      <div class="ap-largura">
+        <h2>Seus dados, só da sua família</h2>
+        <ol class="ap-tres seguranca">
+          <li><i>🔒</i><b>Separados de verdade</b><span>Cada família tem o próprio banco de dados; ninguém de fora enxerga nada.</span></li>
+          <li><i>👥</i><b>Cada um com seu acesso</b><span>Login próprio para cada pessoa e permissões por carteira.</span></li>
+          <li><i>💾</i><b>Cópia todo dia</b><span>Cópia de segurança diária, e você baixa os seus dados quando quiser.</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="ap-final">
+      <div class="ap-largura">
+        <h2>Controle hoje, prospere sempre.</h2>
+        {{ chamada }}
+      </div>
+    </section>
+  </main>
+
+  <footer class="ap-rodape">
+    <div class="ap-largura">Prospera · finanças da família</div>
+  </footer>
+</body>
+</html>

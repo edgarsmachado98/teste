@@ -42,6 +42,12 @@
       fazer: () => irPara("cmp-lista") },
   ].filter(Boolean);
 
+  window.executarAcao = id => {
+    const a = ACOES.find(x => x.id === id);
+    if (a) a.fazer();
+    return Boolean(a);
+  };  // usado pela tela de boas-vindas
+
   const htmlAcoes = lista => lista.map(a => `<button type="button" class="atalho ${a.cor}" data-acao="${a.id}">
       <span class="atalho-ic">${ic(a.icone)}</span><span><b>${a.nome}</b><small>${a.dica}</small></span></button>`).join("");
   document.querySelector("#novo-opcoes").innerHTML = htmlAcoes(ACOES.filter(a => a.id !== "lista"));
