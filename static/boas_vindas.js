@@ -21,7 +21,7 @@
       resumo: "Receitas e despesas, orçamento, salários, cartões e objetivos.",
       icone: '<rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 10h18M16 15h2"/>',
       passos: [
-        { texto: "Lançar os salários da família", aba: "plan-salarios" },
+        { texto: "Cadastrar o salário e as receitas", receitas: true, aba: "plan-salarios" },
         { texto: "Importar a fatura do cartão (PDF ou OFX)", aba: "plan-cartoes" },
         { texto: "Montar o orçamento do mês", aba: "plan-orcamento" },
       ] },
@@ -67,11 +67,15 @@
       </footer>`;
   }
 
-  function abrir() { montar(); dlg.showModal(); }
+  let porPasso = false;
+  function abrir() { porPasso = false; montar(); dlg.showModal(); }
   function fechar() {
     try { localStorage.setItem(chave, "1"); } catch (e) {}
     dlg.close();
   }
+  // avisa quem espera a tela fechar (o cadastro guiado das receitas abre em seguida no primeiro acesso)
+  dlg.addEventListener("close", () =>
+    document.dispatchEvent(new CustomEvent("boas-vindas-fechada", { detail: { passo: porPasso } })));
 
   dlg.addEventListener("click", ev => {
     if (ev.target === dlg || ev.target.closest("[data-bv-fechar]")) return fechar();
@@ -79,7 +83,9 @@
     if (!b) return;
     const [i, j] = b.dataset.bvPasso.split(".").map(Number);
     const passo = MODULOS[i].passos[j];
+    porPasso = true;
     fechar();
+    if (passo.receitas && window.abrirCadastroReceitas) return window.abrirCadastroReceitas(true);
     if (!(passo.acao && window.executarAcao?.(passo.acao))) document.querySelector(`nav button[data-tab="${passo.aba}"]`)?.click();
   });
   dlg.addEventListener("cancel", () => { try { localStorage.setItem(chave, "1"); } catch (e) {} });

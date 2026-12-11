@@ -1326,6 +1326,137 @@ def registrar(app, ctx):
         conn.commit()
         return jsonify({"ok": True})
 
+    # ================================================================ primeiro acesso: cadastro guiado das receitas
+    # tipo de receita fixa -> (descrição padrão, categoria)
+    TIPOS_RECEITA = {
+        "salario": ("Salário", "Salário"),
+        "adiantamento": ("Adiantamento", "Salário"),
+        "prolabore": ("Pró-labore", "Pró-labore"),
+        "freelance": ("Trabalho autônomo", "Freelance / autônomo"),
+        "aluguel": ("Aluguel recebido", "Aluguel recebido"),
+        "aposentadoria": ("Aposentadoria / pensão", "Aposentadoria / pensão"),
+        "auxilio": ("Auxílio", "Auxílios"),
+        "outra": ("Outra receita", "Outras receitas"),
+    }
+
+    def categoria_receita(nome):
+        row = conn.execute("""SELECT id FROM fin_categorias WHERE tipo = 'receita' AND nome = ?
+                              ORDER BY ativa DESC, id LIMIT 1""", (nome,)).fetchone()
+        return row["id"] if row else cat_salario()
+
+    def receitas_fixas(cids):
+        if not cids:
+            return 0
+        return conn.execute(f"""SELECT COUNT(*) FROM fin_recorrencias WHERE tipo = 'receita'
+                                AND carteira_id IN ({",".join("?" * len(cids))})""", cids).fetchone()[0]
+
+    @app.get("/api/plan/primeiro-acesso")
+    def plan_primeiro_acesso():
+        """Se a família ainda não cadastrou receitas e o que escolheu fazer (guiado, manual ou depois)."""
+        todos = pessoas()
+        ed = [p for p in todos if p["editar"]]
+        return jsonify({"receitas_fixas": receitas_fixas([p["id"] for p in todos]),
+                        "estado": config("cadastro_receitas"), "mes_atual": mes_atual(),
+                        "pessoas": [{k: p[k] for k in ("id", "nome", "parentesco", "minha")} for p in ed],
+                        "parentescos": plan.PARENTESCOS, "pode_adicionar": bool(ctx.eh_admin()),
+                        "tipos": [{"codigo": c, "descricao": d} for c, (d, _) in TIPOS_RECEITA.items()]})
+
+    @app.put("/api/plan/primeiro-acesso")
+    def plan_primeiro_acesso_estado():
+        estado = (request.get_json(silent=True) or {}).get("estado")
+        if estado not in ("guiado", "manual", "depois"):
+            return erro("Opção inválida.")
+        salvar_config("cadastro_receitas", estado)
+        conn.commit()
+        return jsonify({"ok": True})
+
+    @app.post("/api/plan/receitas/guiado")
+    def plan_receitas_guiado():
+        """Grava de uma vez as receitas fixas do cadastro guiado (e os membros novos da família).
+
+        {"inicio": "AAAA-MM", "pessoas": [{"carteira_id": 1 | "novo": {"nome", "parentesco"},
+          "receitas": [{"tipo", "descricao", "valor", "valor_bruto", "dia"}]}]}
+        """
+        d = request.get_json(silent=True) or {}
+        inicio = str(d.get("inicio") or mes_atual())[:7]
+        try:
+            dt.date.fromisoformat(inicio + "-01")
+        except ValueError:
+            return erro("Mês de início inválido.")
+        editaveis_ids = {p["id"] for p in editaveis()}
+        plano_gravar = []
+        for i, pes in enumerate(d.get("pessoas") or [], 1):
+            receitas = []
+            for r in pes.get("receitas") or []:
+                tipo = r.get("tipo") if r.get("tipo") in TIPOS_RECEITA else "outra"
+                padrao, cat = TIPOS_RECEITA[tipo]
+                try:
+                    valor = float(r.get("valor"))
+                    bruto = float(r["valor_bruto"]) if r.get("valor_bruto") not in (None, "") else None
+                    dia = int(r.get("dia") or 5)
+                except (TypeError, ValueError):
+                    return erro(f"Confira os valores da pessoa {i}.")
+                if valor <= 0 or not 1 <= dia <= 31 or (bruto is not None and bruto < valor):
+                    return erro(f"Confira os valores da pessoa {i}: o líquido deve ser positivo, o dia de 1 a 31 "
+                                "e o bruto (se informado) maior ou igual ao líquido.")
+                descricao = (r.get("descricao") or "").strip()[:120] or padrao
+                receitas.append((descricao, categoria_receita(cat), valor, bruto, dia))
+            if not receitas:
+                continue
+            if pes.get("novo"):
+                if not ctx.eh_admin():
+                    return erro("Apenas o administrador cadastra os membros da família.", 403)
+                try:
+                    m = ler_membro({"divide": True, **pes["novo"]})
+                except ValueError as e:
+                    return erro(str(e))
+                plano_gravar.append((m, receitas))
+            else:
+                try:
+                    cid = int(pes.get("carteira_id"))
+                except (TypeError, ValueError):
+                    return erro("Pessoa inválida.")
+                if cid not in editaveis_ids:
+                    raise ctx.ErroAcesso("Você não pode lançar para essa pessoa.", 403)
+                plano_gravar.append((cid, receitas))
+        if not plano_gravar:
+            return erro("Informe pelo menos uma receita.")
+        criadas, total, cids = 0, 0.0, []
+        try:
+            for alvo, receitas in plano_gravar:
+                if isinstance(alvo, dict):  # membro novo, sem login: ganha uma carteira para as receitas
+                    cid = ctx.criar_carteira(f"Carteira {alvo['nome']}", None)
+                    conn.execute("""INSERT INTO fin_membros (carteira_id, nome, parentesco, divide, nascimento)
+                                    VALUES (?, ?, ?, ?, ?)""",
+                                 (cid, alvo["nome"], alvo["parentesco"], alvo["divide"], alvo["nascimento"]))
+                    salvar_config("membros_configurados", True)
+                else:
+                    cid = alvo
+                cids.append(cid)
+                for descricao, categoria, valor, bruto, dia in receitas:
+                    existe = conn.execute("""SELECT 1 FROM fin_recorrencias WHERE carteira_id = ? AND tipo = 'receita'
+                                             AND lower(descricao) = lower(?) AND (fim IS NULL OR fim >= ?)""",
+                                          (cid, descricao, inicio)).fetchone()
+                    if existe:
+                        continue  # já cadastrada (ex.: cadastro guiado feito duas vezes)
+                    conn.execute(
+                        """INSERT INTO fin_recorrencias (carteira_id, tipo, descricao, categoria_id, valor, valor_bruto,
+                           dia, inicio, fim, forma, compartilhado) VALUES (?, 'receita', ?, ?, ?, ?, ?, ?, NULL, NULL, 0)""",
+                        (cid, descricao, categoria, valor, bruto, dia, inicio))
+                    criadas += 1
+                    total += valor
+            salvar_config("cadastro_receitas", "guiado")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        plan.materializar(conn, cids, mes_atual())
+        conn.execute(f"""UPDATE fin_lancamentos SET pago = 1 WHERE data <= ? AND recorrencia_id IN
+                         (SELECT id FROM fin_recorrencias WHERE tipo = 'receita' AND carteira_id IN
+                          ({",".join("?" * len(cids))}))""", [ctx.hoje(), *cids])
+        conn.commit()
+        return jsonify({"ok": True, "criadas": criadas, "total_mensal": round(total, 2)}), 201
+
     # ================================================================ fase 4: objetivos
     CAMPOS_OBJ = ("tipo", "nome", "valor_alvo", "data_alvo", "valor_guardado", "aporte_mensal", "rentabilidade",
                   "renda_desejada", "idade_atual", "idade_alvo", "meses_reserva", "prioridade", "tickers")
