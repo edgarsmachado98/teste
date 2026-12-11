@@ -13,13 +13,13 @@ MODULO = "compras"
 def registrar(app, ctx):
     """ctx: conn, erro, carteiras_visiveis, usuario_id, hoje, ErroAcesso."""
     conn, erro = ctx.conn, ctx.erro
-    preparado = {"ok": False}
+    preparado = set()  # bancos já preparados (no multi-tenant, um por família)
 
     def preparar():
-        if not preparado["ok"]:
+        if conn.path not in preparado:
             cmp.preparar(conn)
             cmp.importar_notas_do_planejamento(conn)
-            preparado["ok"] = True
+            preparado.add(conn.path)
 
     @app.before_request
     def _modulo_compras():

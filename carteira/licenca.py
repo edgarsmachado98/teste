@@ -10,6 +10,7 @@ vendido, troque LIBERADO_EM_TESTE para False e valide aqui a chave de licença, 
 """
 import os
 
+from .db import MODULOS_FAMILIA
 from .market import modo_demo
 
 MODULOS = {
@@ -29,6 +30,9 @@ LIBERADO_EM_TESTE = True  # período de testes: módulos liberados quando CARTEI
 
 def modulos_ativos():
     """Conjunto com os códigos dos módulos adicionais liberados nesta instalação."""
+    da_familia = MODULOS_FAMILIA.get()
+    if da_familia is not None:  # multi-tenant: os módulos do plano da família da requisição
+        return set(da_familia)
     valor = os.environ.get("CARTEIRA_MODULOS", "").strip().lower()
     if valor in ("nenhum", "none", "0"):
         return set()

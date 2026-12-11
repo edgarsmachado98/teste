@@ -1,4 +1,5 @@
 """Camada de persistência (SQLite)."""
+import contextvars
 import os
 import sqlite3
 import threading
@@ -213,21 +214,40 @@ def _abrir(path):
     return conn
 
 
+# Multi-tenant: família (banco) da requisição ou da tarefa em andamento, e os módulos do plano dela.
+FAMILIA = contextvars.ContextVar("familia", default=None)
+MODULOS_FAMILIA = contextvars.ContextVar("modulos_familia", default=None)
+
+
 class Conexao:
     """Uma conexão SQLite por thread.
 
     O servidor atende requisições em paralelo, e uma conexão sqlite3 não pode ser
     usada por várias threads ao mesmo tempo (as consultas se misturam).
+
+    Com `resolver` (multi-tenant), o arquivo do banco é escolhido a cada uso: o da família da
+    requisição atual. Cada família tem o próprio arquivo, então os dados nunca se misturam.
     """
 
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, path, resolver=None):
+        self._path = path
+        self._resolver = resolver
         self._local = threading.local()
 
+    @property
+    def path(self):
+        return self._resolver() if self._resolver else self._path
+
     def _conn(self):
-        c = getattr(self._local, "conn", None)
+        path = self.path
+        if path is None:
+            raise RuntimeError("Nenhuma família selecionada para acessar o banco.")
+        conns = getattr(self._local, "conns", None)
+        if conns is None:
+            conns = self._local.conns = {}
+        c = conns.get(path)
         if c is None:
-            c = self._local.conn = _abrir(self.path)
+            c = conns[path] = _abrir(path)
         return c
 
     def execute(self, *a):
@@ -243,14 +263,15 @@ class Conexao:
         self._conn().commit()
 
     def rollback(self):
-        self._conn().rollback()
+        c = (getattr(self._local, "conns", None) or {}).get(self.path)
+        if c is not None:
+            c.rollback()
 
     def close(self):
-        """Fecha a conexão da thread atual (chamado ao fim de cada requisição)."""
-        c = getattr(self._local, "conn", None)
-        if c is not None:
+        """Fecha as conexões da thread atual (chamado ao fim de cada requisição)."""
+        for c in (getattr(self._local, "conns", None) or {}).values():
             c.close()
-            self._local.conn = None
+        self._local.conns = {}
 
 
 # Colunas acrescentadas depois da criação das tabelas: (tabela, coluna, definição).

@@ -16,6 +16,7 @@ const PALETA = ["#0c6b58", "#c08a2e", "#3b5b8c", "#b4543a", "#6b5b95", "#4a8a9a"
 const graficos = {};
 
 function toast(msg, erro = false) {
+  if (document.querySelector(".tela-bloqueio")) return;  // conta bloqueada: a tela de aviso já explica
   const t = $("#toast");
   t.textContent = msg;
   t.className = "mostrar" + (erro ? " erro" : "");
@@ -1981,7 +1982,9 @@ $("#btn-backup-agora").addEventListener("click", async () => {
 
 // ---------------- Início ----------------
 $("#form-aporte").data.value = new Date().toISOString().slice(0, 10);
-carregarCarteiras().then(() => {
+if (document.querySelector(".tela-bloqueio")) {
+  // teste vencido ou conta bloqueada: o servidor recusa os dados (402); só a tela de aviso aparece
+} else carregarCarteiras().then(() => {
   if (!carteiraAtual) {
     toast("Você ainda não tem acesso a nenhuma carteira. Peça ao administrador.", true);
     document.querySelector('nav button[data-tab="acessos"]').click();

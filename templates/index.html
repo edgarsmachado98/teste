@@ -71,11 +71,16 @@
       </details>
       {% endif %}
       <div class="nav-rodape">
+      {% if dono %}<button data-tab="plataforma" data-titulo="Plataforma" data-sub="Famílias cadastradas, planos e período de teste"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg><span>Plataforma</span></button>{% endif %}
       <button data-tab="acessos" data-titulo="Acessos e conta" data-sub="Carteiras, permissões, usuários e senha"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Acessos e conta</span></button>
       </div>
     </nav>
     <div class="selo-plano" title="Módulos contratados">
+      {% if assinatura %}
+      <b>Plano {{ assinatura.plano_nome }}{% if assinatura.status == "teste" %} · teste{% endif %}</b>
+      {% else %}
       <b>{{ "Plano Família Completo" if modulos|length >= 2 else "Plano Família" }}</b>
+      {% endif %}
       <span>Investimentos{% if "planejamento" in modulos %} · Planejamento{% endif %}{% if "compras" in modulos %} · Compras{% endif %}</span>
     </div>
     <div class="usuario-card">
@@ -126,6 +131,31 @@
     <div id="aviso-leitura" class="aviso leitura oculto">Você tem acesso <strong>somente de visualização</strong> a esta carteira.</div>
     {% if demo %}<div class="aviso">Modo demonstração: as cotações exibidas são <strong>simuladas</strong>.</div>{% endif %}
 <main>
+  {% if assinatura and assinatura.status == "teste" and not assinatura.bloqueado %}
+  <div class="aviso-teste" role="status">
+    <span>{% if assinatura.dias_restantes == 0 %}Último dia do teste grátis{% else %}Teste grátis: faltam <strong>{{ assinatura.dias_restantes }} dia{{ "s" if assinatura.dias_restantes != 1 }}</strong>{% endif %}
+      (até {{ assinatura.teste_ate[8:10] }}/{{ assinatura.teste_ate[5:7] }}). Tudo liberado até lá.</span>
+  </div>
+  {% endif %}
+  {% if assinatura and assinatura.bloqueado %}
+  <div class="tela-bloqueio" role="alertdialog" aria-labelledby="bloqueio-titulo">
+    <div class="painel">
+      <h2 id="bloqueio-titulo">{{ "Seu período de teste terminou" if assinatura.expirado else "Acesso suspenso" }}</h2>
+      <p>{% if assinatura.expirado %}Os dados da {{ assinatura.familia }} continuam guardados. Para continuar usando a Prospera,
+        fale com a gente para escolher um plano:{% else %}O acesso da {{ assinatura.familia }} está suspenso. Seus dados continuam guardados;
+        fale com o suporte da Prospera.{% endif %}</p>
+      {% if assinatura.expirado %}
+      <ul class="lista-planos">
+        {% for codigo, p in planos.items() %}<li><b>{{ p.nome }}</b><span>{{ p.descricao }}</span></li>{% endfor %}
+      </ul>
+      {% endif %}
+      <div class="acoes">
+        {% if usuario.admin %}<a class="btn secundario" href="/api/backup/baixar" style="text-decoration:none">Baixar meus dados</a>{% endif %}
+        <button type="button" class="btn" id="btn-sair-bloqueio">Sair</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
   <section id="tab-inicio" class="tab visivel">
     <div class="inicio-ola">
       <div><h2 id="inicio-ola"></h2><p class="dica" id="inicio-mes"></p></div>
@@ -635,6 +665,25 @@
   {% if "planejamento" in modulos %}{% include "planejamento.html" %}{% endif %}
   {% if "compras" in modulos %}{% include "compras.html" %}{% endif %}
 
+  {% if dono %}
+  <section id="tab-plataforma" class="tab">
+    <div class="cards" id="plt-cards"></div>
+    <div class="painel">
+      <h3>Famílias</h3>
+      <p class="dica">Cada família tem o próprio banco de dados. Mude o plano, prorrogue o teste ou bloqueie o acesso; nada é apagado.</p>
+      <div class="rolagem"><table id="plt-familias"></table></div>
+    </div>
+    <div class="painel">
+      <h3>Cadastro</h3>
+      <form id="plt-config" class="form-linha">
+        <label class="check"><input type="checkbox" name="cadastro_aberto"> Aceitar cadastro de novas famílias</label>
+        <label>Dias de teste grátis <input type="number" name="dias_teste" min="1" max="365" style="width:90px"></label>
+        <button type="submit">Salvar</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+
   <section id="tab-acessos" class="tab">
     <div class="painel" id="painel-carteiras">
       <h3>Carteiras</h3>
@@ -760,5 +809,12 @@
 {% if "compras" in modulos %}<script src="{{ url_for('static', filename='compras.js', v=versao) }}"></script>{% endif %}
 <script>window.MODULOS = {{ modulos|list|tojson }};</script>
 <script src="{{ url_for('static', filename='inicio.js', v=versao) }}"></script>
+{% if dono %}<script src="{{ url_for('static', filename='plataforma.js', v=versao) }}"></script>{% endif %}
+{% if assinatura and assinatura.bloqueado %}<script>
+document.getElementById("btn-sair-bloqueio").addEventListener("click", async () => {
+  await fetch("/auth/logout", { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => {});
+  location.href = "/login";
+});
+</script>{% endif %}
 </body>
 </html>

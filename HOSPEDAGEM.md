@@ -143,6 +143,36 @@ docker compose up -d --build
   (`ufw delete allow 80 && ufw delete allow 443`) e use o endereço do Tailscale. Fica mais fechado, mas
   cada celular precisa do Tailscale ligado, como hoje.
 
+## Várias famílias (multi-tenant)
+
+O mesmo servidor pode atender outras famílias, cada uma com os próprios dados, num arquivo separado.
+
+1. No `.env`, ligue o modo e diga quem administra a plataforma:
+   ```
+   PROSPERA_MULTI=1
+   PROSPERA_DONOS=seu-email@exemplo.com
+   ```
+2. `docker compose up -d` de novo. Na primeira vez, o banco que já existe vira a **primeira família**
+   (ativa, plano Família Completo), com os mesmos logins e dados. Nada é apagado.
+3. A tela de login ganha o link **Criar conta grátis**. Quem se cadastra cria a própria família e
+   ganha **14 dias de teste** com tudo liberado. Quando o teste acaba, a família só consegue
+   entrar para baixar os próprios dados, até você liberar um plano.
+4. Na aba **Plataforma** (só para os e-mails de `PROSPERA_DONOS`) você vê todas as famílias e
+   muda o plano, a situação (em teste, ativa, bloqueada) e a data final do teste. Lá também dá para
+   fechar o cadastro de novas famílias e mudar os dias de teste.
+
+Planos:
+
+| Plano | Libera |
+| --- | --- |
+| Essencial | Investimentos, proventos e Imposto de Renda |
+| Família | Essencial + orçamento, salários, cartões e metas |
+| Família Completo | Família + lista de compras pelo menor preço |
+
+Onde ficam os arquivos, dentro de `dados/`: `plataforma.db` (cadastro das famílias e planos),
+`familias/fN.db` (dados de cada família nova), `backups/fN` (cópias diárias de cada família).
+Os alertas do Telegram configurados no `.env` só são enviados para a família do administrador.
+
 ## Se não abrir
 
 | O que acontece | O que fazer |

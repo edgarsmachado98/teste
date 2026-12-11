@@ -34,6 +34,7 @@ from carteira.tesouro import Tesouro  # noqa: E402
 from carteira import backup, compras_api, conferencia, licenca, notificacoes, planejamento_api  # noqa: E402
 from carteira.indices import NOMES as NOMES_INDICES, Indices  # noqa: E402
 from carteira.auth import ErroAcesso  # noqa: E402
+from carteira.plataforma import PLANOS, Plataforma, migrar_para_multi  # noqa: E402
 from carteira.importacao import (ErroImportacao, analisar_extrato, conciliar_posicao,  # noqa: E402
                                  marcar_duplicados, mesclar_posicoes)
 from carteira.market import Mercado, MarketDataError, agora_brasilia, em_pregao, intervalo_pregao, modo_demo  # noqa: E402
@@ -93,7 +94,17 @@ def em_producao():
     return os.environ.get("CARTEIRA_PRODUCAO", "").lower() in {"1", "true", "sim"}
 
 
-def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None, fonte_tesouro=None):
+def multi_tenant():
+    """Várias famílias no mesmo servidor, cada uma com o próprio banco: PROSPERA_MULTI=1."""
+    return os.environ.get("PROSPERA_MULTI", "").lower() in {"1", "true", "sim"}
+
+
+def donos_da_plataforma():
+    """E-mails de quem administra a plataforma (vê o painel com todas as famílias)."""
+    return {e.strip().lower() for e in os.environ.get("PROSPERA_DONOS", "").replace(";", ",").split(",") if e.strip()}
+
+
+def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None, fonte_tesouro=None, multi=None):
     app = Flask(__name__)
     versao_inicio = versao_codigo()  # se os arquivos mudarem com o programa aberto, ele avisa para reiniciar
     app.secret_key = secret_key or chave_secreta(db_path)
@@ -106,7 +117,31 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         from werkzeug.middleware.proxy_fix import ProxyFix
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
         app.config.update(SESSION_COOKIE_SECURE=True)
-    conn = db.connect(db_path)
+    multi = multi_tenant() if multi is None else multi
+    plataforma = None
+    if multi:
+        pasta_dados = os.path.dirname(os.path.abspath(db_path or os.environ.get("CARTEIRA_DB", "carteira.db")))
+        plataforma = Plataforma(pasta_dados)
+        legado = os.path.abspath(db_path or os.environ.get("CARTEIRA_DB", "carteira.db"))
+        if not plataforma.familias() and os.path.exists(legado):
+            migrar_para_multi(plataforma, legado)
+        caminhos = {}
+
+        def banco_da_familia():
+            fid = db.FAMILIA.get()
+            if fid is None:
+                return None
+            if fid not in caminhos:
+                f = plataforma.familia(fid)
+                caminhos[fid] = plataforma.caminho(f) if f else None
+            return caminhos[fid]
+
+        for f in plataforma.familias():  # atualiza o esquema do banco de cada família
+            db.connect(plataforma.caminho(f))
+        conn = db.Conexao(None, banco_da_familia)
+    else:
+        conn = db.connect(db_path)
+    app.config.update(multi=multi, plataforma=plataforma)
     mercado = Mercado(conn, fonte_mercado)
     indices = Indices(conn, mercado, fonte_bcb)
     tesouro = Tesouro(conn, fonte_tesouro)
@@ -120,6 +155,9 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     def fechar_conexao(_exc):
         conn.rollback()  # descarta transações não confirmadas por erro
         conn.close()
+        if multi:  # a thread volta ao pool sem família
+            db.FAMILIA.set(None)
+            db.MODULOS_FAMILIA.set(None)
 
     @app.errorhandler(413)
     def arquivo_grande(_e):
@@ -131,7 +169,11 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         return erro(str(e), e.status)
 
     # ---------- Autenticação ----------
-    ROTAS_PUBLICAS = {"login", "auth_login", "auth_setup", "static", "manifest", "service_worker"}
+    ROTAS_PUBLICAS = {"login", "auth_login", "auth_setup", "static", "manifest", "service_worker",
+                      "cadastro", "auth_cadastro"}
+    # com o teste vencido ou a conta bloqueada, só dá para sair, ver a situação e baixar os próprios dados
+    LIBERADAS_BLOQUEIO = {"api_eu", "auth_logout", "api_baixar_backup", "api_alterar_senha", "index",
+                          "api_plataforma", "api_plataforma_familia", "api_plataforma_config"}
 
     @app.before_request
     def verificar_sessao():
@@ -140,8 +182,15 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         if request.method not in ("GET", "HEAD", "OPTIONS") and \
                 request.headers.get("X-Requested-With") != "fetch":
             return erro("Requisição inválida.", 403)
-        g.usuario = None
+        g.usuario, g.assinatura = None, None
         uid = session.get("uid")
+        if multi:
+            fid = session.get("fid")
+            g.assinatura = plataforma.situacao(fid, hoje()) if fid else None
+            if g.assinatura is None:
+                uid = None
+            db.FAMILIA.set(fid if g.assinatura else None)
+            db.MODULOS_FAMILIA.set(g.assinatura["modulos"] if g.assinatura else [])
         if uid:
             u = auth.obter_usuario(conn, uid)
             if u is not None and u["ativo"]:
@@ -152,6 +201,20 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
             if request.path.startswith("/api/"):
                 return erro("Faça login para continuar.", 401)
             return redirect(url_for("login"))
+        if g.usuario is not None and g.assinatura and g.assinatura["bloqueado"] \
+                and request.endpoint not in LIBERADAS_BLOQUEIO and request.endpoint not in ROTAS_PUBLICAS:
+            msg = ("O período de teste terminou. Escolha um plano para continuar usando a Prospera; "
+                   "seus dados estão guardados." if g.assinatura["expirado"]
+                   else "O acesso desta família está suspenso. Fale com o suporte da Prospera.")
+            return erro(msg, 402)
+
+    def eh_dono():
+        return bool(multi and g.usuario and g.usuario["email"].lower() in donos_da_plataforma())
+
+    def pasta_backup():
+        if multi:
+            return os.path.join(plataforma.pasta, "backups", f"f{db.FAMILIA.get()}")
+        return backup.pasta_padrao(conn.path)
 
     def exigir_admin():
         if not g.usuario["admin"]:
@@ -212,12 +275,68 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     def login():
         if g.usuario is not None:
             return redirect(url_for("index"))
-        return render_template("login.html", configurar=not auth.existe_usuario(conn), demo=modo_demo())
+        if multi:
+            return render_template("login.html", configurar=False, demo=modo_demo(), modo="login",
+                                   cadastro_aberto=plataforma.config()["cadastro_aberto"])
+        return render_template("login.html", configurar=not auth.existe_usuario(conn), demo=modo_demo(), modo="login")
 
-    def iniciar_sessao(uid):
+    @app.get("/cadastro")
+    def cadastro():
+        if not multi:
+            return redirect(url_for("login"))
+        if g.usuario is not None:
+            return redirect(url_for("index"))
+        cfg = plataforma.config()
+        return render_template("login.html", configurar=False, demo=modo_demo(), modo="cadastro",
+                               cadastro_aberto=cfg["cadastro_aberto"], dias_teste=cfg["dias_teste"])
+
+    cadastros_por_ip = {}  # ip -> [horários] (limite de contas novas por hora)
+
+    @app.post("/auth/cadastro")
+    def auth_cadastro():
+        """Família nova se cadastra sozinha e começa o período de teste."""
+        if not multi:
+            return erro("Cadastro indisponível.", 404)
+        if not plataforma.config()["cadastro_aberto"]:
+            return erro("O cadastro de novas contas está fechado no momento.", 403)
+        agora = time.time()
+        recentes = [t for t in cadastros_por_ip.get(request.remote_addr, []) if agora - t < 3600]
+        if len(recentes) >= 5:
+            return erro("Muitos cadastros a partir desta conexão. Tente de novo mais tarde.", 429)
+        d = request.get_json(silent=True) or {}
+        email = (d.get("email") or "").strip().lower()
+        nome, familia = (d.get("nome") or "").strip(), (d.get("familia") or "").strip()
+        if not nome or not familia:
+            return erro("Informe seu nome e o nome da família.")
+        if len(d.get("senha") or "") < 8:
+            return erro("A senha precisa ter pelo menos 8 caracteres.")
+        if "@" not in email or "." not in email.split("@")[-1]:
+            return erro("Informe um e-mail válido.")
+        if plataforma.familia_do_email(email) is not None:
+            return erro("Este e-mail já tem conta. Use Entrar.", 409)
+        if email in donos_da_plataforma():  # quem administra a plataforma não passa pelo teste
+            fid = plataforma.criar_familia(familia, hoje(), status="ativa", plano="completo")
+        else:
+            fid = plataforma.criar_familia(familia, hoje())
+        db.connect(plataforma.caminho(plataforma.familia(fid)))  # cria o banco da família
+        db.FAMILIA.set(fid)
+        try:
+            uid, _ = auth.configuracao_inicial(conn, nome, email, d.get("senha"), f"Carteira {nome.split()[0]}")
+            conn.commit()
+            plataforma.registrar_email(email, fid)
+        except Exception:
+            conn.rollback()
+            raise
+        cadastros_por_ip[request.remote_addr] = recentes + [agora]
+        iniciar_sessao(uid, fid)
+        return jsonify({"ok": True}), 201
+
+    def iniciar_sessao(uid, fid=None):
         session.clear()
         session.permanent = True
         session["uid"] = uid
+        if fid is not None:
+            session["fid"] = fid
 
     @app.post("/auth/login")
     def auth_login():
@@ -227,17 +346,23 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         falhas, ate = tentativas.get(chave, [0, 0])
         if ate > time.time():
             return erro(f"Muitas tentativas. Aguarde {int(ate - time.time()) // 60 + 1} minuto(s).", 429)
-        u = auth.autenticar(conn, email, d.get("senha"))
+        fid = None
+        if multi:  # o e-mail diz em qual família (banco) procurar
+            fid = plataforma.familia_do_email(email)
+            db.FAMILIA.set(fid)
+        u = auth.autenticar(conn, email, d.get("senha")) if (fid is not None or not multi) else None
         if u is None:
             falhas += 1
             tentativas[chave] = [0, time.time() + BLOQUEIO_SEG] if falhas >= MAX_TENTATIVAS else [falhas, 0]
             return erro("E-mail ou senha incorretos.", 401)
         tentativas.pop(chave, None)
-        iniciar_sessao(u["id"])
+        iniciar_sessao(u["id"], fid)
         return jsonify({"ok": True})
 
     @app.post("/auth/setup")
     def auth_setup():
+        if multi:  # famílias novas entram pelo cadastro
+            return erro("Use o cadastro para criar uma conta.", 404)
         d = request.get_json(silent=True) or {}
         uid, _ = auth.configuracao_inicial(conn, d.get("nome"), d.get("email"), d.get("senha"),
                                            d.get("nome_carteira"))
@@ -255,6 +380,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         return jsonify({"usuario": auth.publico(g.usuario),
                         "carteiras": auth.carteiras_do_usuario(conn, g.usuario),
                         "modulos": licenca.descrever(),
+                        "assinatura": g.assinatura, "dono": eh_dono(),
                         "reiniciar": versao_codigo() != versao_inicio})
 
     @app.post("/api/eu/senha")
@@ -276,10 +402,15 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     def api_criar_usuario():
         exigir_admin()
         d = request.get_json(silent=True) or {}
+        email = (d.get("email") or "").strip().lower()
+        if multi and plataforma.familia_do_email(email) is not None:
+            return erro("Este e-mail já está em uso.", 409)
         uid = auth.criar_usuario(conn, d.get("email"), d.get("nome"), d.get("senha"), bool(d.get("admin")))
         if d.get("criar_carteira"):
             auth.criar_carteira(conn, d.get("nome_carteira") or f"Carteira {d.get('nome', '').strip()}", uid)
         conn.commit()
+        if multi:
+            plataforma.registrar_email(email, db.FAMILIA.get())
         return jsonify({"ok": True, "id": uid}), 201
 
     @app.patch("/api/usuarios/<int:uid>")
@@ -300,22 +431,22 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     @app.get("/api/backup")
     def api_backup():
         exigir_admin()
-        pasta = backup.pasta_padrao(conn.path)
+        pasta = pasta_backup()
         copias = backup.listar(pasta) + backup.listar(pasta, backup.PREFIXO_IMPORTACAO)
         copias.sort(key=lambda c: c["modificado"], reverse=True)
-        return jsonify({"pasta": pasta, "copias": [{k: c[k] for k in ("nome", "tamanho", "modificado")} for c in copias]})
+        return jsonify({"pasta": "backups da família" if multi else pasta, "copias": [{k: c[k] for k in ("nome", "tamanho", "modificado")} for c in copias]})
 
     @app.post("/api/backup")
     def api_fazer_backup():
         exigir_admin()
-        caminho = backup.fazer_backup(conn.path)
-        return jsonify({"ok": True, "arquivo": caminho}), 201
+        caminho = backup.fazer_backup(conn.path, pasta=pasta_backup())
+        return jsonify({"ok": True, "arquivo": os.path.basename(caminho)}), 201
 
     @app.get("/api/backup/baixar")
     def api_baixar_backup():
         exigir_admin()
         nome = f"carteira-{dt.datetime.now().strftime('%Y-%m-%d-%H%M')}.db"
-        caminho = backup.fazer_backup(conn.path, nome=f"download-{nome}")
+        caminho = backup.fazer_backup(conn.path, pasta=pasta_backup(), nome=f"download-{nome}")
         try:
             dados = open(caminho, "rb").read()
         finally:
@@ -369,7 +500,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         if (d.get("confirmacao") or "").strip().casefold() != c["nome"].strip().casefold():
             return erro("Digite o nome da carteira exatamente como aparece para confirmar.")
         try:
-            copia = backup.antes_de_importar(conn.path)
+            copia = backup.antes_de_importar(conn.path, pasta_backup())
         except Exception as e:
             return erro(f"Nada foi apagado: não foi possível fazer a cópia de segurança antes ({e}).", 500)
         tabelas = ["aportes", "proventos", "eventos", "importacoes", "ativos", "relatorios_posicao"]
@@ -557,7 +688,49 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         return render_template("index.html", classes=portfolio.CLASSES, indexadores=rendafixa.INDEXADORES,
                                tipos_provento=portfolio.TIPOS_PROVENTO, demo=modo_demo(),
                                usuario=auth.publico(g.usuario), modulos=licenca.modulos_ativos(),
-                               versao=versao_inicio)
+                               versao=versao_inicio, dono=eh_dono(), assinatura=g.assinatura,
+                               planos=PLANOS)
+
+    # ---------- Plataforma (multi-tenant): painel do dono ----------
+    def exigir_dono():
+        if not eh_dono():
+            raise ErroAcesso("Página não encontrada.", 404)
+
+    @app.get("/api/plataforma")
+    def api_plataforma():
+        exigir_dono()
+        h = hoje()
+        familias = []
+        for f in plataforma.familias():
+            sit = plataforma.situacao(f["id"], h)
+            caminho = plataforma.caminho(f)
+            familias.append({**{k: f[k] for k in ("id", "nome", "plano", "status", "teste_ate", "criado_em", "usuarios", "email")},
+                             "situacao": sit, "tamanho": os.path.getsize(caminho) if os.path.exists(caminho) else 0})
+        return jsonify({"familias": familias, "config": plataforma.config(), "hoje": h,
+                        "planos": [{"codigo": c, **p} for c, p in PLANOS.items()]})
+
+    @app.patch("/api/plataforma/familias/<int:fid>")
+    def api_plataforma_familia(fid):
+        exigir_dono()
+        d = request.get_json(silent=True) or {}
+        try:
+            plataforma.atualizar_familia(fid, nome=d.get("nome"), plano=d.get("plano"), status=d.get("status"),
+                                         teste_ate=d.get("teste_ate"))
+        except LookupError as e:
+            return erro(str(e), 404)
+        except ValueError as e:
+            return erro(str(e) if "inválid" in str(e) else "Data inválida.")
+        return jsonify({"ok": True})
+
+    @app.put("/api/plataforma/config")
+    def api_plataforma_config():
+        exigir_dono()
+        d = request.get_json(silent=True) or {}
+        try:
+            plataforma.salvar_config(d.get("cadastro_aberto"), d.get("dias_teste"))
+        except (ValueError, TypeError) as e:
+            return erro(str(e) if isinstance(e, ValueError) and "teste" in str(e) else "Valor inválido.")
+        return jsonify({"ok": True, "config": plataforma.config()})
 
     # ---------- Ativos ----------
     @app.get("/api/ativos")
@@ -1145,7 +1318,7 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
         cid = carteira_atual("editar")
         d = request.get_json(silent=True) or {}
         try:  # cópia de segurança do banco antes de gravar a importação
-            copia = backup.antes_de_importar(conn.path)
+            copia = backup.antes_de_importar(conn.path, pasta_backup())
         except Exception as e:
             return erro(f"Importação cancelada: não foi possível fazer a cópia de segurança antes ({e}).", 500)
         novos_aportes, novos_proventos = d.get("aportes") or [], d.get("proventos") or []
@@ -1790,6 +1963,79 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
     return app
 
 
+def em_cada_familia(app, so_ativas=True):
+    """Percorre as famílias (modo multi) apontando o banco para cada uma; no modo simples, uma volta só."""
+    plataforma = app.config.get("plataforma")
+    if not plataforma:
+        yield None
+        return
+    hoje = dt.date.today().isoformat()
+    try:
+        for f in plataforma.familias():
+            sit = plataforma.situacao(f["id"], hoje)
+            if so_ativas and sit["bloqueado"]:
+                continue
+            db.FAMILIA.set(f["id"])
+            db.MODULOS_FAMILIA.set(sit["modulos"])
+            try:
+                yield f
+            finally:
+                app.config["conn"].close()
+    finally:
+        db.FAMILIA.set(None)
+        db.MODULOS_FAMILIA.set(None)
+
+
+def familia_dos_donos(app):
+    """Família de quem administra a plataforma: só ela recebe os alertas do Telegram do servidor."""
+    plataforma = app.config["plataforma"]
+    for email in sorted(donos_da_plataforma()):
+        fid = plataforma.familia_do_email(email)
+        if fid is not None:
+            return fid
+    return None
+
+
+def tarefas_multi(app):
+    """Modo multi: cópia diária de cada família (e do cadastro central) e alertas só para a família dona."""
+    import threading
+    import time
+    plataforma = app.config["plataforma"]
+
+    def copias():
+        while True:
+            try:
+                hoje = dt.date.today().isoformat()
+                for f in plataforma.familias():
+                    pasta = os.path.join(plataforma.pasta, "backups", f"f{f['id']}")
+                    if not os.path.exists(os.path.join(pasta, f"{backup.PREFIXO}{hoje}.db")):
+                        backup.fazer_backup(plataforma.caminho(f), pasta=pasta)
+                pasta = os.path.join(plataforma.pasta, "backups", "plataforma")
+                if not os.path.exists(os.path.join(pasta, f"{backup.PREFIXO}{hoje}.db")):
+                    backup.fazer_backup(plataforma.path, pasta=pasta)
+            except Exception as e:
+                print(f"[backup] falhou: {e}")
+            time.sleep(3600)
+
+    def alertas():
+        time.sleep(30)
+        while True:
+            try:
+                fid = familia_dos_donos(app)
+                if fid is not None and notificacoes.configurado():
+                    db.FAMILIA.set(fid)
+                    notificacoes.verificar_e_enviar(app)
+            except Exception as e:
+                print(f"[alertas] falhou: {e}")
+            finally:
+                db.FAMILIA.set(None)
+            time.sleep(3600)
+
+    if os.environ.get("CARTEIRA_BACKUP", "1") != "0":
+        threading.Thread(target=copias, name="backup-diario", daemon=True).start()
+    threading.Thread(target=alertas, name="alertas-telegram", daemon=True).start()
+
+
 def cotacoes_automaticas(app):
     """Enquanto o servidor estiver no ar, atualiza as cotações durante o pregão (e uma vez após o fechamento)."""
     import threading
@@ -1802,9 +2048,10 @@ def cotacoes_automaticas(app):
                 agora = agora_brasilia()
                 depois_do_fechamento = agora.hour >= 18 and fechamento_feito != agora.date()
                 if em_pregao() or depois_do_fechamento:
-                    with app.app_context():
-                        app.config["atualizar_cotacoes"]()
-                        app.config["conn"].close()
+                    for _ in em_cada_familia(app):
+                        with app.app_context():
+                            app.config["atualizar_cotacoes"]()
+                            app.config["conn"].close()
                     if depois_do_fechamento and not em_pregao():
                         fechamento_feito = agora.date()
             except Exception as e:  # nunca derruba o servidor
@@ -1848,9 +2095,12 @@ def enderecos_de_acesso(porta):
 
 def iniciar_tarefas(aplicacao):
     """Cópia de segurança diária, alertas do Telegram e cotações durante o pregão."""
-    if os.environ.get("CARTEIRA_BACKUP", "1") != "0":
-        backup.iniciar_automatico(aplicacao.config["conn"].path)
-    notificacoes.iniciar_automatico(aplicacao)
+    if aplicacao.config.get("multi"):
+        tarefas_multi(aplicacao)
+    else:
+        if os.environ.get("CARTEIRA_BACKUP", "1") != "0":
+            backup.iniciar_automatico(aplicacao.config["conn"].path)
+        notificacoes.iniciar_automatico(aplicacao)
     if os.environ.get("CARTEIRA_ATUALIZACAO_AUTOMATICA", "1") != "0":
         cotacoes_automaticas(aplicacao)
 

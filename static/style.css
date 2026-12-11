@@ -1530,3 +1530,24 @@ button.card.card-link:active { transform: translateY(1px); }
 .cmp-dias .melhor span, .cmp-dias .melhor small { color: var(--primaria); font-weight: 700; }
 .cmp-dias .sem { opacity: .5; }
 .cmp-dias small { color: var(--suave); font-size: .7rem; margin: 0; }
+
+/* ---------- Multi-tenant: teste grátis, bloqueio e painel da plataforma ---------- */
+.aviso-teste { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 14px;
+  border-radius: var(--raio); background: color-mix(in srgb, var(--acento) 16%, var(--painel));
+  border: 1px solid color-mix(in srgb, var(--acento) 45%, var(--borda)); font-size: .88rem; }
+.tela-bloqueio { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px;
+  background: color-mix(in srgb, var(--marca-escuro) 82%, transparent); backdrop-filter: blur(4px); }
+.tela-bloqueio .painel { max-width: 520px; width: 100%; }
+.tela-bloqueio h2 { margin: 0 0 8px; }
+.tela-bloqueio .acoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+.lista-planos { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.lista-planos li { padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--painel-2); }
+.lista-planos b { display: block; }
+.lista-planos span { color: var(--suave); font-size: .84rem; }
+.troca-modo { margin-top: 14px; text-align: center; }
+.troca-modo a { color: var(--primaria); font-weight: 600; }
+.plt-selo { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: .74rem; font-weight: 600; white-space: nowrap; }
+.plt-selo.ativa { background: color-mix(in srgb, var(--primaria) 18%, transparent); color: var(--primaria); }
+.plt-selo.teste { background: color-mix(in srgb, var(--acento) 22%, transparent); color: #8a6a1c; }
+.plt-selo.bloqueada { background: rgba(200, 60, 60, .15); color: #c0392b; }
+#plt-familias select, #plt-familias input { min-width: 0; }

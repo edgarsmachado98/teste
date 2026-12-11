@@ -21,7 +21,7 @@ MODULO = "planejamento"
 def registrar(app, ctx):
     """ctx: conn, erro, carteira_atual, carteiras_leitura, listar_aportes, listar_proventos, hoje."""
     conn, erro = ctx.conn, ctx.erro
-    preparado = {"ok": False}
+    preparado = set()  # bancos já preparados
 
     @app.before_request
     def _modulo_planejamento():
@@ -30,9 +30,9 @@ def registrar(app, ctx):
         if not licenca.modulo_ativo(MODULO):
             return jsonify({"erro": "O módulo Planejamento financeiro não está incluído na licença desta instalação.",
                             "modulo": MODULO}), 403
-        if not preparado["ok"]:
+        if conn.path not in preparado:  # uma vez por banco (no multi-tenant, um por família)
             plan.preparar(conn)
-            preparado["ok"] = True
+            preparado.add(conn.path)
         return None
 
     def mes_atual():
@@ -1676,9 +1676,9 @@ def registrar(app, ctx):
     def alertas_planejamento(cids, hoje):
         if not licenca.modulo_ativo(MODULO):
             return []
-        if not preparado["ok"]:
+        if conn.path not in preparado:  # uma vez por banco (no multi-tenant, um por família)
             plan.preparar(conn)
-            preparado["ok"] = True
+            preparado.add(conn.path)
         out = []
         chave = ",".join(map(str, cids))
         mes = hoje[:7]
