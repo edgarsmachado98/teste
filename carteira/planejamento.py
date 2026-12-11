@@ -207,7 +207,10 @@ def preparar(conn):
     for coluna, definicao in (("cartao_id", "INTEGER REFERENCES fin_cartoes(id) ON DELETE SET NULL"),
                               ("chave_import", "TEXT"), ("compartilhado", "INTEGER NOT NULL DEFAULT 0"),
                               ("conferido_em", "TEXT"),  # compra lançada à mão conferida com a fatura (data)
-                              ("nota_id", "INTEGER REFERENCES fin_notas(id) ON DELETE SET NULL")):  # veio de uma NFC-e
+                              ("nota_id", "INTEGER REFERENCES fin_notas(id) ON DELETE SET NULL"),  # veio de uma NFC-e
+                              # AAAA-MM do vencimento da fatura em que o banco cobrou (vem do PDF importado). Sem ele,
+                              # a fatura é deduzida pela data da compra e o dia de fechamento do cartão.
+                              ("fatura_mes", "TEXT")):
         if coluna not in colunas:
             conn.execute(f"ALTER TABLE fin_lancamentos ADD COLUMN {coluna} {definicao}")
     cols_cartoes = {r["name"] for r in conn.execute("PRAGMA table_info(fin_cartoes)")}

@@ -202,16 +202,33 @@ def _texto_pdf(conteudo, senha=None):
         raise ErroImportacao(f"Não foi possível abrir o PDF ({e.__class__.__name__}).") from None
 
 
+def vencimento_da_fatura(texto):
+    """Data de vencimento impressa na fatura, ou None."""
+    import datetime as _dt
+    t = normalizar(texto)
+    try:
+        m = re.search(r"VENCIMENTO[^0-9]{0,40}(\d{2})/(\d{2})/(\d{4})", t)
+        if m:
+            return _dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        m = re.search(r"VENCIMENTO[^0-9]{0,40}(\d{1,2}) (JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)[A-Z]* (\d{4})", t)
+        if m:
+            return _dt.date(int(m.group(3)), MESES[m.group(2)], int(m.group(1)))
+        # colunas embaralhadas (BB: "VENCIMENTO DEZEMBRO SALDO FATURA ANTERIOR R$ 1.304,19 16/12/2026")
+        m = re.search(r"VENCIMENTO.{0,80}?\b(\d{2})/(\d{2})/(\d{4})\b", t)
+        if m:
+            return _dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+    return None
+
+
 def _ano_referencia(texto):
     """Data de vencimento da fatura (ou a data completa mais recente do texto), para completar o ano."""
     import datetime as _dt
+    venc = vencimento_da_fatura(texto)
+    if venc:
+        return venc
     t = normalizar(texto)
-    m = re.search(r"VENCIMENTO[^0-9]{0,40}(\d{2})/(\d{2})/(\d{4})", t)
-    if m:
-        return _dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
-    m = re.search(r"VENCIMENTO[^0-9]{0,40}(\d{1,2}) (JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)[A-Z]* (\d{4})", t)
-    if m:
-        return _dt.date(int(m.group(3)), MESES[m.group(2)], int(m.group(1)))
     datas = []
     for d, mth, a in re.findall(r"\b(\d{2})/(\d{2})/(\d{4})\b", t):
         try:
@@ -243,6 +260,9 @@ def ler_pdf_fatura(conteudo, senha=None):
     if com_cidade:  # BB: "LOJA X SANTA MARIA" / "LOJA XSANTA MARIA" -> "LOJA X"
         for x, nova in zip(com_cidade, sem_cidade([x["descricao"] for x in com_cidade])):
             x["descricao"] = nova
+    venc = vencimento_da_fatura(texto)
+    for x in itens:
+        x["vencimento_fatura"] = venc.isoformat() if venc else None
     if not itens:
         raise ErroImportacao("Não encontrei lançamentos neste PDF. Rode o diagnóstico da fatura "
                              "(python diagnostico_fatura.py \"arquivo.pdf\" --senha SUA_SENHA) e envie o arquivo "
@@ -424,7 +444,7 @@ def ler_fatura(conteudo, nome_arquivo, senha=None):
                       "parcela_num": n, "parcela_total": total, "base": base,
                       "estabelecimento": chave_estabelecimento(re.sub(r"(?i)^antecipad[ao]\s*-?\s*", "", b["descricao"])),
                       "antecipada": antecipada, "portador": b.get("portador"), "final": b.get("final"),
-                      "categoria_banco": b.get("categoria_banco"),
+                      "categoria_banco": b.get("categoria_banco"), "vencimento_fatura": b.get("vencimento_fatura"),
                       "id_arquivo": f"{chave_bruta}#{vistos[chave_bruta]}"})
     return itens
 

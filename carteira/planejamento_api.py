@@ -703,10 +703,11 @@ def registrar(app, ctx):
         f, v = cartao["dia_fechamento"], cartao["dia_vencimento"]
         desde = plan.somar_meses(hoje[:7], -meses_atras - 1) + "-01"
         lancs = db.rows(conn.execute(
-            """SELECT * FROM fin_lancamentos WHERE cartao_id = ? AND data >= ? ORDER BY data, id""", (cartao["id"], desde)))
+            """SELECT * FROM fin_lancamentos WHERE cartao_id = ? AND (data >= ? OR fatura_mes >= ?) ORDER BY data, id""",
+            (cartao["id"], desde, desde[:7])))
         grupos = {}
-        for l in lancs:
-            grupos.setdefault(plan.fatura_da_compra(l["data"], f, v), []).append(l)
+        for l in lancs:  # a fatura informada pelo banco (importação) vale mais que a deduzida pela data
+            grupos.setdefault(l.get("fatura_mes") or plan.fatura_da_compra(l["data"], f, v), []).append(l)
         faturas = []
         for mes in sorted(grupos, reverse=True):
             if mes < plan.somar_meses(hoje[:7], -meses_atras):
@@ -859,11 +860,17 @@ def registrar(app, ctx):
         regras, por_nome = regras_usuario(cid), categorias_por_nome()
         chaves = {r["chave_import"] for r in conn.execute(
             "SELECT chave_import FROM fin_lancamentos WHERE carteira_id = ? AND chave_import IS NOT NULL", (cid,))}
-        datas_import = {r["chave_import"]: r["data"] for r in conn.execute(
-            "SELECT chave_import, data FROM fin_lancamentos WHERE carteira_id = ? AND chave_import IS NOT NULL", (cid,))}
+        datas_import, ids_import = {}, {}
+        for r in conn.execute("""SELECT id, chave_import, data, cartao_id FROM fin_lancamentos
+                                 WHERE carteira_id = ? AND chave_import IS NOT NULL""", (cid,)):
+            datas_import[r["chave_import"]] = r["data"]
+            if r["cartao_id"] == cartao_id:
+                ids_import[r["chave_import"]] = r["id"]
         for it in itens:
             it["chave"] = fat.chave_importacao(cartao_id, it)
             it["ja_importado"] = it["chave"] in chaves
+            if it["ja_importado"] and it["chave"] in ids_import:
+                it["existente_id"] = ids_import[it["chave"]]
             if it.get("antecipada") and it["ja_importado"] and datas_import.get(it["chave"], "")[:7] > it["data"][:7]:
                 # a parcela já estava lançada num mês futuro: a importação a traz para esta fatura
                 it["ja_importado"], it["antecipar"] = False, datas_import[it["chave"]]
@@ -884,7 +891,7 @@ def registrar(app, ctx):
                 if (it["parcela_total"] and (e["parcela_num"], e["parcela_total"]) == (it["parcela_num"], it["parcela_total"])) \
                         or (not it["parcela_total"] and e["data"] == it["data"]):
                     usados.add(e["id"])
-                    it["ja_importado"], it["marcado"] = True, False
+                    it["ja_importado"], it["marcado"], it["existente_id"] = True, False, e["id"]
                     break
         # conciliação: compras deste cartão lançadas à mão que ainda aguardam a fatura
         fat.conciliar(itens, compras_aguardando(cartao_id))
@@ -895,8 +902,17 @@ def registrar(app, ctx):
                 if c["lancamento"].get("categoria_id"):  # a categoria escolhida por você prevalece
                     it["categoria_id"], it["origem_categoria"] = c["lancamento"]["categoria_id"], "sua"
         compras = [i for i in itens if i["tipo"] in ("compra", "tarifa")]
+        # fatura a que este arquivo se refere: o vencimento impresso no PDF ou, sem ele, o deduzido pela
+        # compra à vista mais recente e pelos dias do cartão
+        venc = next((i["vencimento_fatura"] for i in itens if i.get("vencimento_fatura")), None)
+        fatura_mes = venc[:7] if venc else None
+        if not fatura_mes:
+            cartao = conn.execute("SELECT dia_fechamento, dia_vencimento FROM fin_cartoes WHERE id = ?", (cartao_id,)).fetchone()
+            avista = [i["data"] for i in compras if not i["parcela_total"]]
+            if cartao and avista and plan.dias_do_cartao(cartao["dia_fechamento"], cartao["dia_vencimento"]):
+                fatura_mes = plan.fatura_da_compra(max(avista), cartao["dia_fechamento"], cartao["dia_vencimento"])
         return jsonify({
-            "itens": itens, "cartao_id": cartao_id,
+            "itens": itens, "cartao_id": cartao_id, "fatura": {"mes": fatura_mes, "vencimento": venc},
             "resumo": {"compras": len(compras), "total": round(sum(i["valor"] for i in compras), 2),
                        "estornos": round(sum(i["valor"] for i in itens if i["tipo"] == "estorno"), 2),
                        "ja_importados": sum(1 for i in itens if i["ja_importado"]),
@@ -932,6 +948,9 @@ def registrar(app, ctx):
             except ValueError:
                 return erro("Informe a data de vencimento da fatura.")
         futuras = bool(d.get("parcelas_futuras", True))
+        fatura_mes = str(d.get("fatura_mes") or "")
+        fatura_mes = fatura_mes if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", fatura_mes) else None
+        mes_da_parcela = lambda num, k: plan.somar_meses(fatura_mes, k - num) if fatura_mes else None  # noqa: E731
         cats = categorias()
         chaves = {r["chave_import"] for r in conn.execute(
             "SELECT chave_import FROM fin_lancamentos WHERE carteira_id = ? AND chave_import IS NOT NULL", (cid,))}
@@ -954,14 +973,33 @@ def registrar(app, ctx):
                     return n["id"]
             return None
 
-        def inserir(tipo, data, desc, cat, valor, chave, pago, grupo=None, num=None, total=None, data_compra=None):
+        def inserir(tipo, data, desc, cat, valor, chave, pago, grupo=None, num=None, total=None, data_compra=None, fmes=None):
             nota_id = nota_da_compra(data_compra or data, valor) if tipo == "despesa" and not num else None
             conn.execute(
                 """INSERT INTO fin_lancamentos (carteira_id, tipo, data, descricao, categoria_id, valor, forma, pago,
-                   parcela_grupo, parcela_num, parcela_total, cartao_id, chave_import, nota_id)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (cid, tipo, data, desc, cat, valor, "credito", pago, grupo, num, total, cartao_id, chave, nota_id))
+                   parcela_grupo, parcela_num, parcela_total, cartao_id, chave_import, nota_id, fatura_mes)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (cid, tipo, data, desc, cat, valor, "credito", pago, grupo, num, total, cartao_id, chave, nota_id, fmes))
             chaves.add(chave)
+
+        def corrigir_fatura(lanc_id):
+            """Lançamento já importado que aparece nesta fatura: passa a contar nela (e as parcelas seguintes depois)."""
+            row = conn.execute("SELECT id, parcela_grupo, parcela_num FROM fin_lancamentos WHERE id = ? AND cartao_id = ?",
+                               (lanc_id, cartao_id)).fetchone()
+            if row is None:
+                return 0
+            conn.execute("UPDATE fin_lancamentos SET fatura_mes = ? WHERE id = ?", (fatura_mes, row["id"]))
+            if row["parcela_grupo"] and row["parcela_num"]:
+                for p in conn.execute("""SELECT id, parcela_num FROM fin_lancamentos WHERE cartao_id = ? AND parcela_grupo = ?
+                                         AND parcela_num > ?""", (cartao_id, row["parcela_grupo"], row["parcela_num"])).fetchall():
+                    conn.execute("UPDATE fin_lancamentos SET fatura_mes = ? WHERE id = ?",
+                                 (mes_da_parcela(row["parcela_num"], p["parcela_num"]), p["id"]))
+            return 1
+
+        corrigidos = 0
+        if fatura_mes:
+            for lid in {int(x) for x in (d.get("existentes") or []) if str(x).isdigit()}:
+                corrigidos += corrigir_fatura(lid)
 
         # parcelas antecipadas por último: elas puxam para este mês a parcela futura já lançada
         for it in sorted(d.get("itens") or [], key=lambda x: bool(isinstance(x, dict) and x.get("antecipada"))):
@@ -984,8 +1022,9 @@ def registrar(app, ctx):
                                       (cid, chave)).fetchone()
                 data_nova = vencimento if vencimento else data
                 if futura and futura["data"][:7] > data_nova[:7]:
-                    conn.execute("UPDATE fin_lancamentos SET data = ?, valor = ?, descricao = ? WHERE id = ?",
-                                 (data_nova, valor, str(it.get("descricao") or "")[:120] or "Parcela antecipada", futura["id"]))
+                    conn.execute("UPDATE fin_lancamentos SET data = ?, valor = ?, descricao = ?, fatura_mes = ? WHERE id = ?",
+                                 (data_nova, valor, str(it.get("descricao") or "")[:120] or "Parcela antecipada", fatura_mes,
+                                  futura["id"]))
                     antecipadas += 1
                 continue
             if not chave or chave in chaves:
@@ -999,8 +1038,8 @@ def registrar(app, ctx):
                 if manual is None:
                     return erro("Uma compra a conferir não foi encontrada. Leia a fatura de novo.", 409)
                 conn.execute("""UPDATE fin_lancamentos SET chave_import = ?, conferido_em = ?, valor = ?,
-                                categoria_id = COALESCE(?, categoria_id) WHERE id = ?""",
-                             (chave, ctx.hoje(), valor, cat, manual["id"]))
+                                categoria_id = COALESCE(?, categoria_id), fatura_mes = COALESCE(?, fatura_mes) WHERE id = ?""",
+                             (chave, ctx.hoje(), valor, cat, fatura_mes, manual["id"]))
                 chaves.add(chave)
                 conferidos += 1
                 est = fat.chave_estabelecimento(it.get("descricao") or "")
@@ -1010,21 +1049,24 @@ def registrar(app, ctx):
                                     ON CONFLICT(carteira_id, padrao) DO UPDATE SET categoria_id = excluded.categoria_id,
                                     usos = usos + 1""", (cid, est, cat_final))
                 continue
-            data_lanc = vencimento if vencimento else data
             num, total = it.get("parcela_num"), it.get("parcela_total")
+            data_lanc = vencimento if vencimento else data
             grupo = chave[2:].split("#")[0] if chave.startswith("p:") else None
             inserir(tipo, data_lanc, str(it.get("descricao") or "")[:120] or "Compra no cartão", cat, valor, chave, 1,
-                    grupo, num, total, data_compra=data)
+                    grupo, num, total, data_compra=data, fmes=fatura_mes)
             criados += 1
             if grupo and futuras and num and total and num < total and not it.get("antecipada"):
                 for k in range(num + 1, total + 1):
                     ch = f"p:{grupo}#{k}"
-                    if ch in chaves:
+                    if ch in chaves:  # já lançada por uma importação anterior: só acerta a fatura dela
+                        if fatura_mes:
+                            conn.execute("UPDATE fin_lancamentos SET fatura_mes = ? WHERE cartao_id = ? AND chave_import = ?",
+                                         (mes_da_parcela(num, k), cartao_id, ch))
                         continue
                     data_k = plan.data_no_mes(plan.somar_meses(data_lanc[:7], k - num), int(data_lanc[8:10]))
                     desc_k = re.sub(rf"\b0?{num}\s*(/|DE|de)\s*0?{total}\b", f"{k:02d}/{total:02d}",
                                     str(it.get("descricao") or ""), count=1)[:120]
-                    inserir(tipo, data_k, desc_k, cat, valor, ch, 1, grupo, k, total)
+                    inserir(tipo, data_k, desc_k, cat, valor, ch, 1, grupo, k, total, fmes=mes_da_parcela(num, k))
                     futuras_criadas += 1
             # aprende: estabelecimento -> categoria escolhida
             est = fat.chave_estabelecimento(it.get("descricao") or "")
@@ -1041,7 +1083,7 @@ def registrar(app, ctx):
         conn.commit()
         return jsonify({"ok": True, "lancamentos": criados, "parcelas_futuras": futuras_criadas,
                         "regras_aprendidas": aprendidas, "conferidos": conferidos,
-                        "antecipadas": antecipadas}), 201
+                        "antecipadas": antecipadas, "corrigidos": corrigidos}), 201
 
     @app.post("/api/plan/lancamentos/<int:lid>/desfazer-conferencia")
     def plan_desfazer_conferencia(lid):

@@ -777,3 +777,33 @@ def test_resumo_de_todos_os_cartoes(novo_app, com_modulo):
     nu = r["cartoes"][0]["resumo"]
     assert nu["em_aberto"] == 300 and nu["ultimas"][0]["total"] == 300
     assert r["totais"]["em_aberto"] == 300 and r["totais"]["limite"] == 2000 and r["totais"]["usado"] == 300
+
+
+def test_fatura_importada_vale_mais_que_o_dia_de_fechamento(novo_app, com_modulo):
+    """BB: a fatura fechou em 04/12, mas o cartão está cadastrado para fechar dia 7. As compras de 04 a 06/11 e as
+    parcelas antigas que o banco cobrou na fatura de dezembro precisam aparecer em dezembro."""
+    c = cliente_logado(novo_app(fonte))
+    cartao = c.post("/api/plan/cartoes", json={"nome": "BB", "dia_vencimento": 16, "dia_fechamento": 7}).get_json()["id"]
+    compra = lambda d, desc, v, n=None, t=None: {"data": d, "descricao": desc, "valor": v, "tipo": "compra",  # noqa: E731
+                                                  "parcela_num": n, "parcela_total": t}
+    # fatura de outubro: compra parcelada 1/4 (lança as parcelas 2..4 como futuras, pela data)
+    from carteira import fatura as fat
+    it = {**compra("2026-09-05", "PET SERVICOS PARC 01/04", 110.0, 1, 4), "base": "PET SERVICOS",
+          "id_arquivo": "a#1"}
+    it["chave"] = fat.chave_importacao(cartao, it)
+    # importada por uma versão antiga (sem a fatura do banco): as parcelas ficam onde a data manda
+    r = c.post("/api/plan/fatura/confirmar", json={"cartao_id": cartao, "itens": [it]}).get_json()
+    assert r["parcelas_futuras"] == 3
+    # fatura de dezembro: à vista de 05/11 (antes do dia 7) e a parcela 3/4 já lançada como futura
+    avista = {**compra("2026-11-05", "GASOLINE BARBER SHOP", 65.0), "base": "GASOLINE", "id_arquivo": "b#1"}
+    avista["chave"] = fat.chave_importacao(cartao, avista)
+    p3 = next(l for l in c.get("/api/plan/lancamentos?mes=2026-11").get_json()["lancamentos"] if l["parcela_num"] == 3)
+    antes = {f["mes"]: f["total"] for f in c.get(f"/api/plan/cartoes/{cartao}/faturas").get_json()["faturas"]}
+    assert antes["2026-11"] == 110.0  # o erro: a parcela 3/4 caiu na fatura de novembro
+    r = c.post("/api/plan/fatura/confirmar", json={"cartao_id": cartao, "itens": [avista], "fatura_mes": "2026-12",
+                                                   "existentes": [p3["id"]]}).get_json()
+    assert r["lancamentos"] == 1 and r["corrigidos"] == 1
+    fats = {f["mes"]: f for f in c.get(f"/api/plan/cartoes/{cartao}/faturas").get_json()["faturas"]}
+    assert fats["2026-12"]["total"] == 175.0  # 65 + parcela 3/4
+    assert fats["2027-01"]["total"] == 110.0  # parcela 4/4 andou junto
+    assert "2026-11" not in fats or all(l["parcela_num"] != 3 for l in fats["2026-11"]["itens"])

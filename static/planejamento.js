@@ -1030,9 +1030,13 @@
     const semCat = p.itens.filter(i => i.marcado && !i.categoria_id && i.tipo !== "pagamento").length;
     const fimFatura = p.itens.reduce((m, i) => (i.data > m ? i.data : m), "");
     const cartao = cartoesPlan.find(c => c.id === p.cartao_id);
-    const venc = cartao?.dia_vencimento && fimFatura
-      ? `${somarMes(fimFatura.slice(0, 7), 1)}-${String(cartao.dia_vencimento).padStart(2, "0")}` : "";
+    const venc = p.fatura?.vencimento || (cartao?.dia_vencimento && fimFatura
+      ? `${somarMes(fimFatura.slice(0, 7), 1)}-${String(cartao.dia_vencimento).padStart(2, "0")}` : "");
+    const MESES_F = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    const nomeFatura = p.fatura?.mes ? `${MESES_F[+p.fatura.mes.slice(5) - 1]} de ${p.fatura.mes.slice(0, 4)}` : "";
     $("#previa-fatura").innerHTML = `
+      ${nomeFatura ? `<p class="dica fatura-ref">Fatura de <strong>${nomeFatura}</strong>${p.fatura.vencimento ? ` · vence ${fmtData(p.fatura.vencimento)}` : ""}.
+        Todas as compras deste arquivo entram nela, inclusive as já importadas antes (que são acertadas, sem duplicar).</p>` : ""}
       <div class="fatura-resumo">
         <div><span>Compras</span><strong>${r.compras}</strong></div>
         <div><span>Total</span><strong>${brl.format(r.total)}</strong></div>
@@ -1086,7 +1090,9 @@
   function atualizarBotaoFatura() {
     const n = document.querySelectorAll("[data-fatura-item]:checked").length;
     const b = $("#btn-importar-fatura");
-    if (b) { b.textContent = `Importar ${n} lançamento(s)`; b.disabled = !n; }
+    // reimportar a mesma fatura (tudo já importado) ainda acerta em qual fatura cada compra ficou
+    const acertar = !n && previaFatura?.fatura?.mes && previaFatura.itens.some(i => i.existente_id);
+    if (b) { b.textContent = acertar ? "Acertar a fatura" : `Importar ${n} lançamento(s)`; b.disabled = !n && !acertar; }
   }
 
   $("#previa-fatura").addEventListener("change", ev => {
@@ -1119,8 +1125,10 @@
     try {
       const r = await api("/api/plan/fatura/confirmar", { method: "POST", body: {
         cartao_id: previaFatura.cartao_id, itens, data_modo: $("#fatura-data-modo").value,
+        fatura_mes: previaFatura.fatura?.mes || null,
+        existentes: previaFatura.itens.filter(i => i.existente_id).map(i => i.existente_id),
         vencimento: $("#fatura-vencimento").value, parcelas_futuras: $("#fatura-futuras").checked } });
-      toast(`Fatura importada: ${r.lancamentos} lançamento(s) novo(s)` + (r.conferidos ? `, ${r.conferidos} conferido(s) com o que você já tinha lançado` : "") + (r.antecipadas ? `, ${r.antecipadas} parcela(s) antecipada(s) trazida(s) para este mês` : "") +
+      toast(`Fatura importada: ${r.lancamentos} lançamento(s) novo(s)` + (r.corrigidos ? `, ${r.corrigidos} já existente(s) acertado(s) nesta fatura` : "") + (r.conferidos ? `, ${r.conferidos} conferido(s) com o que você já tinha lançado` : "") + (r.antecipadas ? `, ${r.antecipadas} parcela(s) antecipada(s) trazida(s) para este mês` : "") +
         (r.parcelas_futuras ? `, ${r.parcelas_futuras} parcela(s) futura(s)` : "") +
         (r.regras_aprendidas ? `. ${r.regras_aprendidas} categoria(s) aprendida(s) para as próximas faturas.` : "."));
       previaFatura = null;
