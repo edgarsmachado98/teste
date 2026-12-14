@@ -172,3 +172,45 @@
 
   window.ABAS_MODULOS = { ...(window.ABAS_MODULOS || {}), inicio: carregarInicio };
 })();
+
+// ---------------------------------------------------------------- atalhos em círculos (celular, estilo Stories)
+(() => {
+  const caixa = document.querySelector("#stories");
+  if (!caixa) return;
+  const FAVORITOS = ["plan-resumo", "plan-lancamentos", "plan-cartoes", "carteira", "proventos", "sugestao",
+    "plan-objetivos", "cmp-lista", "impostos", "plan-orcamento"];
+  const CURTO = { "plan-lancamentos": "Lançamentos", rentabilidade: "Desempenho", diversificacao: "Diversificar",
+    acompanhamento: "Acompanhar", "plan-orcamento": "Orçamento" };
+  const navBtn = tab => document.querySelector(`nav button[data-tab="${tab}"]`);
+  let grupoAtual = null;
+
+  function montar(tab) {
+    const grupo = navBtn(tab)?.closest("details.grupo-menu");
+    const chave = grupo ? grupo.dataset.grupo : "geral";
+    if (chave !== grupoAtual) {
+      grupoAtual = chave;
+      const botoes = grupo ? [...grupo.querySelectorAll("button[data-tab]")] : FAVORITOS.map(navBtn).filter(Boolean);
+      caixa.innerHTML = botoes.map(b => {
+        const ic = b.querySelector("svg.icone:not(.seta-nav)")?.outerHTML || "";
+        const nome = CURTO[b.dataset.tab] || b.querySelector("span")?.textContent || b.dataset.titulo;
+        return `<button type="button" class="story" data-story="${b.dataset.tab}">
+          <span class="story-anel"><span class="story-ic">${ic}</span></span><span class="story-nome">${esc(nome)}</span></button>`;
+      }).join("") + (grupo ? "" : `<button type="button" class="story story-mais" data-story="menu">
+          <span class="story-anel"><span class="story-ic"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span></span><span class="story-nome">Tudo</span></button>`);
+      caixa.scrollLeft = 0;
+    }
+    caixa.classList.toggle("oculto", caixa.children.length < 2);
+    caixa.querySelectorAll(".story").forEach(s => s.classList.toggle("ativo", s.dataset.story === tab));
+    const ativo = caixa.querySelector(".story.ativo");
+    if (ativo) ativo.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  }
+
+  caixa.addEventListener("click", ev => {
+    const s = ev.target.closest("[data-story]");
+    if (!s) return;
+    if (s.dataset.story === "menu") { document.body.classList.add("menu-aberto"); return; }
+    navBtn(s.dataset.story)?.click();
+  });
+  document.addEventListener("aba-mudou", ev => montar(ev.detail));
+  montar(document.querySelector("nav button[data-tab].ativo")?.dataset.tab || "inicio");
+})();
