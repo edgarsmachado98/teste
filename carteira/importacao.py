@@ -1071,6 +1071,71 @@ def _tesouro_consolidado(abas):
     return None
 
 
+def _tesouro_detalhado(abas):
+    """"Posição detalhada" do site do Tesouro Direto (ex.: Tesouro Reserva): uma linha por aplicação.
+
+    Título em "POSIÇÃO DETALHADA – Tesouro Reserva – Junho/2026"; cabeçalho "Carteira | Data da Aplicação |
+    Qtd Total | Preço Aplicação (R$) | Valor Investido (R$) | ... | Valor Bruto (R$) | ... | Valor Líquido (R$)".
+    Devolve (posição, ignorados) ou None se o arquivo não for nesse formato.
+    """
+    itens, ignorados, achou = {}, [], False
+    for aba, linhas in abas:
+        titulo, col = None, None
+        for n, linha in enumerate(linhas, start=1):
+            primeiro = next((str(c).strip() for c in linha if c not in (None, "") and str(c).strip()), "")
+            nomes = [_norm(c) for c in linha]
+            if _norm(primeiro).startswith("posicao detalhada"):
+                partes = [x.strip() for x in re.split(r"\s*[-\u2013\u2014]\s*", primeiro) if x.strip()]
+                titulo, col = (partes[1] if len(partes) > 1 else None), None
+                continue
+            if "qtd total" in nomes and any(x.startswith("valor bruto") for x in nomes):
+                col = {}
+                for j, nome in enumerate(nomes):
+                    for chave, prefixo in (("quantidade", "qtd total"), ("investido", "valor investido"),
+                                           ("bruto", "valor bruto"), ("liquido", "valor liquido"),
+                                           ("data", "data da aplicacao"), ("vencimento", "vencimento")):
+                        if nome.startswith(prefixo) and chave not in col:
+                            col[chave] = j
+                achou = True
+                continue
+            if col is None or not titulo:
+                continue
+            if _norm(primeiro).startswith(("posicao gerada", "total", "valor liquido:")):
+                continue
+            cel = lambda k: linha[col[k]] if k in col and col[k] < len(linha) else None  # noqa: E731
+            qtd = _numero(cel("quantidade"))
+            if not qtd:
+                if any(c not in (None, "") for c in linha):
+                    ignorados.append({"linha": n, "descricao": f"{aba}: {titulo}", "motivo": "Sem quantidade."})
+                continue
+            nome = titulo if _norm(titulo).startswith("tesouro") else f"Tesouro {titulo}"
+            ticker, _ = ticker_do_produto(nome)
+            valor = _numero(cel("bruto"))
+            valor = valor if valor is not None else _numero(cel("liquido"))
+            it = itens.setdefault(ticker, {
+                "ticker": ticker, "classe": "renda_fixa", "quantidade": 0.0, "sem_quantidade": False,
+                "tesouro": True, "vencimento": _data_excel(cel("vencimento")), "valor_atual": 0.0,
+                "custo": 0.0, "tem_custo": False, "nome": nome[:80],
+                # sem ano de vencimento no nome, não há preço oficial: vale o valor do extrato
+                "sem_preco_oficial": not re.search(r"\b20\d{2}\b", ticker) and not cel("vencimento")})
+            it["quantidade"] += qtd
+            it["valor_atual"] += valor or 0.0
+            investido = _numero(cel("investido"))
+            if investido is not None:
+                it["custo"] += investido
+                it["tem_custo"] = True
+    if not achou:
+        return None
+    posicao = []
+    for it in itens.values():
+        it["quantidade"] = round(it["quantidade"], 8)
+        it["preco_atual"] = it["valor_atual"] / it["quantidade"]
+        it["preco_medio"] = it["custo"] / it["quantidade"] if it["tem_custo"] else None
+        del it["custo"], it["tem_custo"]
+        posicao.append(it)
+    return sorted(posicao, key=lambda x: x["ticker"]), ignorados
+
+
 def _instituicao_tesouro(linhas):
     """'FULANO - 123 - BB BANCO DE INVESTIMENTO S/A (Conta ativa desde ...)' -> 'BB Banco de Investimento S/A'."""
     for l in linhas:
@@ -1101,6 +1166,12 @@ def analisar_extrato(conteudo, nome_arquivo):
         origem = f"Tesouro Direto · {instituicao or (f'instituição {agente}' if agente else 'extrato')}"
         return {"tipo_arquivo": "posicao", "aportes": [], "proventos": [], "ignorados": ignorados,
                 "posicao": posicao, "origem": origem}
+    detalhado = _tesouro_detalhado(abas)
+    if detalhado is not None:
+        posicao, ignorados = detalhado
+        nomes = ", ".join(p["nome"] for p in posicao) or "posição detalhada"
+        return {"tipo_arquivo": "posicao", "aportes": [], "proventos": [], "ignorados": ignorados,
+                "posicao": posicao, "origem": f"Tesouro Direto · {nomes}"}
     if any(_cabecalho_posicao(linhas) for _, linhas in abas):
         posicao, ignorados = _posicao(abas)
         origem = identificar_origem(abas, "posicao", nome_arquivo)

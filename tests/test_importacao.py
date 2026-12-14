@@ -694,6 +694,36 @@ def test_extrato_consolidado_do_tesouro_direto():
     assert ipca["tesouro"] and ipca["classe"] == "renda_fixa"
 
 
+def test_posicao_detalhada_do_tesouro_reserva(novo_app):
+    """Tesouro Reserva: uma linha por aplicação, sem vencimento; vale o valor do extrato."""
+    t = "POSIÇÃO DETALHADA \u2013 Tesouro Reserva \u2013 Junho/2026"
+    cab = ["Carteira", "Data da Aplicação", "Qtd Total", "Preço Aplicação (R$)", "Valor Investido (R$)",
+           "Rent. Contratada", "Rent. Acumulada", "Valor Bruto (R$)", "Dias Corridos", "Alíquota IR", "IR (R$)",
+           "IOF (R$)", "Taxa B3 (R$)", "Valor Líquido (R$)"]
+    linhas = [["Valor Líquido: R$3.010,00"] * 14, cab,
+              ["LIQUIDADA", "07/12/2026", "176,991", "11,30", "2.000,00", "SELIC", "0,5", "R$2.010,00",
+               8, "22,50%", "R$1,00", "R$1,00", "R$0,00", "R$2.008,00"],
+              ["LIQUIDADA", "10/12/2026", "88,4956", "11,30", "1.000,00", "SELIC", "0,1", "R$1.001,00",
+               4, "22,50%", "R$0,10", "R$0,90", "R$0,00", "R$1.000,00"],
+              ["Posição gerada em 14/12/2026 13:27:45."] * 14]
+    arq = xlsx([t] * 14, linhas, titulo=False)
+    r = importacao.analisar_extrato(arq, "ExtratoConsolidado_Reserva_2026-12-14_13-27_1.xlsx")
+    assert r["tipo_arquivo"] == "posicao" and r["ignorados"] == []
+    assert r["origem"] == "Tesouro Direto · Tesouro Reserva"
+    [p] = r["posicao"]
+    assert p["ticker"] == "TESOURO RESERVA" and p["classe"] == "renda_fixa" and p["tesouro"]
+    assert p["quantidade"] == pytest.approx(265.4866) and p["valor_atual"] == pytest.approx(3011)
+    assert p["preco_medio"] == pytest.approx(3000 / 265.4866) and p["sem_preco_oficial"]
+
+    c = cliente_logado(novo_app(lambda t: serie_simulada(t, dias=300)))
+    previa = c.post("/api/importar/b3/previa", content_type="multipart/form-data", data={
+        "arquivo": (io.BytesIO(arq), "ExtratoConsolidado_Reserva.xlsx"), "modo": "tesouro"}).get_json()
+    [aj] = previa["ajustes_ativos"]
+    assert aj["indexador"] is None and aj["preco_manual"] == pytest.approx(3011 / 265.4866, rel=1e-5)
+    [ini] = previa["conciliacao"]["posicoes_iniciais"]
+    assert ini["ticker"] == "TESOURO RESERVA" and ini["preco"] == pytest.approx(3000 / 265.4866)
+
+
 def test_api_tesouro_compara_so_titulos_publicos(novo_app):
     c = cliente_logado(novo_app(lambda t: serie_simulada(t, dias=300)))
     c.post("/api/aportes", json={"data": "2025-01-02", "ticker": "ITUB4", "quantidade": 100, "preco": 30})

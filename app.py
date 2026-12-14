@@ -1528,7 +1528,8 @@ def create_app(db_path=None, fonte_mercado=None, secret_key=None, fonte_bcb=None
             previa["ajustes_ativos"] = [
                 {"ticker": p["ticker"], "classe": p["classe"], "nome": p["nome"],
                  "classe_atual": ativos.get(p["ticker"], {}).get("classe"),
-                 "indexador": "tesouro" if p.get("tesouro") and not p.get("sem_quantidade") else None,
+                 "indexador": "tesouro" if p.get("tesouro") and not p.get("sem_quantidade")
+                 and not p.get("sem_preco_oficial") else None,
                  "vencimento": p.get("vencimento"),
                  # renda fixa, Tesouro, fundos e previdência não têm cotação online: usa o valor do relatório
                  "preco_manual": round(p["preco_atual"], 6)
